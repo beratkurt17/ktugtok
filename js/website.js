@@ -1322,6 +1322,15 @@ async function initSupabaseWebsiteSync() {
   try {
     if (!window.SupabaseDB) return;
 
+    // 0. Açık kontenjan varsa üyelik bölümünde başvuru butonunu göster
+    const bvClient = typeof SupabaseDB.getClient === 'function' ? SupabaseDB.getClient() : null;
+    if (bvClient) {
+      bvClient.rpc('basvuru_kontenjan').then(({ data, error }) => {
+        const cta = document.getElementById('kontenjan-basvuru-cta');
+        if (cta && !error && Array.isArray(data) && data.some(r => r.kalan > 0)) cta.style.display = 'inline-flex';
+      });
+    }
+
     // 1. Duyuruları Supabase Bulutundan çek
     if (typeof SupabaseDB.getAnnouncementsCloud === 'function') {
       const annList = await SupabaseDB.getAnnouncementsCloud();

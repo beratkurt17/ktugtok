@@ -309,6 +309,11 @@
               </li>
             </ul>
 
+            <!-- Kontenjan başvurusu açıkken website.js tarafından gösterilir -->
+            <a href="basvuru.html" id="kontenjan-basvuru-cta" class="btn-primary" style="display:none; margin:0 0 1rem;">
+              📝 Boş kontenjan var — Antrenman başvurusu yap →
+            </a>
+
             <div class="ktu-apply-actions">
               <a href="https://www.instagram.com/ktuokculuk/" target="_blank" rel="noopener" class="btn-insta-follow"
                 onclick="var ua=navigator.userAgent;if(/android/i.test(ua)){event.preventDefault();window.location='intent://www.instagram.com/ktuokculuk/#Intent;scheme=https;package=com.instagram.android;S.browser_fallback_url=https%3A%2F%2Fwww.instagram.com%2Fktuokculuk%2F;end';}else if(/iphone|ipad/i.test(ua)){event.preventDefault();window.location='instagram://user?username=ktuokculuk';}">
@@ -451,14 +456,14 @@
       window.supabase = supabase;
     }
   </script>
-  <script src="js/supabase-config.js?v=20261128_auth"></script>
+  <script src="js/supabase-config.js?v=20261128_basvuru"></script>
 
   <!-- Yerel QR Kütüphanesi & Resmi Sporcu Veri Havuzu -->
   <script src="lib/qrcode.min.js?v=20261024_v15"></script>
   <script src="js/students-data.js?v=20261024_v15"></script>
 
   <!-- Kulüp Web Sitesi JS -->
-  <script src="js/website.js?v=20261128_auth"></script><!-- Mergen AI - Geleneksel Türk Okçuluğu Asistanı Başlangıcı -->
+  <script src="js/website.js?v=20261128_basvuru"></script><!-- Mergen AI - Geleneksel Türk Okçuluğu Asistanı Başlangıcı -->
 <!DOCTYPE html>
 <html lang="tr">
 <head>

@@ -131,6 +131,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       AttendanceManager.renderTodayList();
     } else if (targetId === 'tab-announcements') {
       if (window.AnnouncementsAdmin) AnnouncementsAdmin.renderList();
+    } else if (targetId === 'tab-basvuru') {
+      if (window.BasvuruAdmin) BasvuruAdmin.load();
     }
   }
 
