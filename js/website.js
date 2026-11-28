@@ -1336,7 +1336,7 @@ async function initKontenjanBasvuru() {
     const acik = (!error && Array.isArray(data)) ? data.filter(r => r.kalan > 0) : [];
     const goster = acik.length > 0;
     section.style.display = goster ? '' : 'none';
-    ['nav-basvuru-item', 'drawer-basvuru-link'].forEach(id => { const el = $(id); if (el) el.style.display = goster ? '' : 'none'; });
+    ['nav-basvuru-item', 'drawer-basvuru-link', 'hero-basvuru-btn'].forEach(id => { const el = $(id); if (el) el.style.display = goster ? '' : 'none'; });
     if (!goster) return false;
 
     const sel = $('bv-seans');
