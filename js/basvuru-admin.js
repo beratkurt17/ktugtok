@@ -1,4 +1,4 @@
-// KTÜ GTOK - Kontenjan Başvuruları Yönetimi (Atılanlar, Kontenjan Ayarı, Başvuru Onayı)
+// KTÜ GTOK - Kontenjan Başvuruları Yönetimi (Elenenler, Kontenjan Ayarı, Başvuru Onayı)
 // Veriler Supabase'de: basvurular, engelliler tabloları + settings.basvuru_ayarlari
 const BasvuruAdmin = {
   ayar: { acik: false, kontenjan: {} },
@@ -101,7 +101,7 @@ const BasvuruAdmin = {
     const sessions = Storage.getSessions();
     const doluluk = {};
     this.basvurular.forEach(b => { if (b.durum !== 'reddedildi') doluluk[b.seans] = (doluluk[b.seans] || 0) + 1; });
-    const link = location.origin + location.pathname.replace(/[^/]*$/, '') + 'basvuru.html';
+    const link = location.origin + location.pathname.replace(/[^/]*$/, '') + '?basvuru';
 
     const rows = sessions.map(s => {
       const k = parseInt(this.ayar.kontenjan[s.name], 10) || 0;
@@ -174,7 +174,7 @@ const BasvuruAdmin = {
                 <div style="color:#fff;font-weight:700;">${sira}. ${this.esc(b.ad_soyad)}</div>
                 <div style="color:#94a3b8;font-size:0.8rem;">No: ${this.esc(b.ogrenci_no)} · ${this.esc(this.formatTel(b.telefon))} · ${tarih}</div>
                 <div style="color:#cbd5e1;font-size:0.8rem;">${this.esc(b.seans)} · ${durumRozet[b.durum] || ''}</div>
-                ${b.uyari ? `<div style="color:#fbbf24;font-size:0.8rem;margin-top:0.2rem;">⚠️ ${this.esc(b.uyari)}</div>` : ''}
+                ${b.uyari ? `<div style="color:#fbbf24;font-size:0.8rem;margin-top:0.2rem;">⚠️ ${this.esc(b.uyari.replace('Atılanlar', 'Elenenler'))}</div>` : ''}
               </div>
               <div style="display:flex;gap:0.4rem;">${butonlar}</div>
             </div>`;
@@ -208,11 +208,11 @@ const BasvuruAdmin = {
     return `
       <div class="card" style="margin-bottom:1.25rem;">
         <div class="card-header">
-          <h2 class="card-title"><span class="icon">🚫</span> Atılanlar Listesi (${this.engelliler.length})</h2>
+          <h2 class="card-title"><span class="icon">🚫</span> Elenenler Listesi (${this.engelliler.length})</h2>
         </div>
         <p style="color:#94a3b8;font-size:0.85rem;margin-bottom:0.75rem;">
           Bu listedeki isimler başvuru formundan geçemez. Benzer isimle gelen başvurular ⚠️ ile işaretlenir.
-          Liste yalnızca bu panelde görünür, başvuru sayfasına hiçbir zaman gönderilmez.
+          Liste yalnızca bu panelden görülüp düzenlenebilir; kulüp sitesine ve başvuru formuna hiçbir zaman gönderilmez.
         </p>
         ${kayitli}
 
@@ -233,7 +233,7 @@ const BasvuruAdmin = {
           <input type="number" id="bv-esik" class="form-control" value="3" min="1" style="width:70px;padding:0.35rem 0.5rem;" onchange="BasvuruAdmin.renderAnaliz()">
         </div>
         <div id="bv-analiz"></div>
-        <button class="btn btn-danger" style="margin-top:0.75rem;" onclick="BasvuruAdmin.engelEkleSecili()">🚫 Seçilenleri Atılanlar Listesine Ekle</button>
+        <button class="btn btn-danger" style="margin-top:0.75rem;" onclick="BasvuruAdmin.engelEkleSecili()">🚫 Seçilenleri Elenenler Listesine Ekle</button>
       </div>`;
   },
 
@@ -298,7 +298,7 @@ const BasvuruAdmin = {
   async engelEkleSecili() {
     const rows = [...document.querySelectorAll('.bv-analiz-cb:checked')].map(cb => ({ id: cb.dataset.id, ad: cb.dataset.ad }));
     if (rows.length === 0) { alert('Seçili sporcu yok.'); return; }
-    if (!confirm(`${rows.length} sporcu atılanlar listesine eklenecek. Bu kişiler başvuru formundan geçemeyecek. Devam edilsin mi?`)) return;
+    if (!confirm(`${rows.length} sporcu elenenler listesine eklenecek. Bu kişiler başvuru formundan geçemeyecek. Devam edilsin mi?`)) return;
     await this.engelEkle(rows);
   },
 
@@ -310,7 +310,7 @@ const BasvuruAdmin = {
   },
 
   async engelKaldir(id) {
-    if (!confirm('Bu kişi atılanlar listesinden çıkarılsın mı? Tekrar başvuru yapabilir hale gelir.')) return;
+    if (!confirm('Bu kişi elenenler listesinden çıkarılsın mı? Tekrar başvuru yapabilir hale gelir.')) return;
     const { error } = await this.client().from('engelliler').delete().eq('id', id);
     if (error) { alert('Silinemedi: ' + error.message); return; }
     await this.load();

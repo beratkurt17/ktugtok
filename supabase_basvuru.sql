@@ -6,7 +6,7 @@
 --   * Ziyaretçi tablolara doğrudan erişemez. Sadece iki fonksiyonu çağırabilir:
 --       basvuru_kontenjan()  → açık seanslar ve kalan yer sayısı
 --       basvuru_yap(...)     → kontrolleri sunucuda yapıp başvuruyu kaydeder
---   * Atılanlar listesi (engelliler) hiçbir zaman ziyaretçiye gönderilmez.
+--   * Elenenler listesi (engelliler) hiçbir zaman ziyaretçiye gönderilmez; sadece giriş yapan antrenör yönetir.
 --   * Kontenjan: "bekliyor" + "onaylandi" başvurular yer kaplar (ilk gelen alır).
 --     Antrenör bir başvuruyu reddederse yer tekrar açılır.
 -- ==============================================================================
@@ -134,12 +134,12 @@ BEGIN
     RETURN jsonb_build_object('ok', false, 'mesaj', 'Bu öğrenci numarasıyla daha önce başvuru yapılmış.');
   END IF;
 
-  -- Atılanlar listesi (tam isim eşleşmesi) → reddet
+  -- Elenenler listesi (tam isim eşleşmesi) → reddet
   IF EXISTS (SELECT 1 FROM engelliler WHERE ad_norm = v_norm) THEN
     RETURN jsonb_build_object('ok', false, 'mesaj', v_red);
   END IF;
 
-  -- Hâlihazırda kayıtlı sporcu → reddet (atılanlar zaten yukarıda yakalandı)
+  -- Hâlihazırda kayıtlı sporcu → reddet (elenenler zaten yukarıda yakalandı)
   IF EXISTS (SELECT 1 FROM students WHERE gtok_normalize(name) = v_norm) THEN
     RETURN jsonb_build_object('ok', false, 'mesaj', v_red);
   END IF;
@@ -164,7 +164,7 @@ BEGIN
 
   INSERT INTO basvurular (ad_soyad, ad_norm, ogrenci_no, telefon, seans, uyari)
   VALUES (v_ad, v_norm, v_no, v_tel, p_seans,
-          CASE WHEN v_benzer IS NOT NULL THEN 'Atılanlar listesinde benzer isim: ' || v_benzer ELSE '' END);
+          CASE WHEN v_benzer IS NOT NULL THEN 'Elenenler listesinde benzer isim: ' || v_benzer ELSE '' END);
 
   RETURN jsonb_build_object('ok', true, 'mesaj', 'Başvurunuz alındı. Onaylandığında sizinle iletişime geçilecektir.');
 EXCEPTION WHEN unique_violation THEN

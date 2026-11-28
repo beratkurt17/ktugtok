@@ -28,7 +28,7 @@
   </script>
 
   <!-- Kulüp Web Sitesi Stili -->
-  <link rel="stylesheet" href="css/website.css?v=20261025_v16">
+  <link rel="stylesheet" href="css/website.css?v=20261128_basvuru2">
 </head>
 <body>
 
@@ -53,6 +53,7 @@
           <li><a href="#duyurular" class="gtok-nav-link">Duyurular</a></li>
           <li><a href="#arsiv" class="gtok-nav-link">Fotoğraf Arşivi</a></li>
           <li><a href="#yonetim" class="gtok-nav-link">Yönetim Kurulu</a></li>
+          <li id="nav-basvuru-item" style="display:none;"><a href="#basvuru" class="gtok-nav-link">Kontenjan Başvurusu</a></li>
           <li><a href="#uyelik" class="gtok-nav-link">Kulübe Katıl</a></li>
           <li><a href="oyun.html" class="gtok-nav-link" title="Okçuluk Mini Oyunu">🎯 Oyun</a></li>
         </ul>
@@ -105,6 +106,9 @@
         </a>
         <a href="javascript:void(0)" onclick="closeMobileMenu(); openAthleteQrModal();" class="gtok-drawer-link gtok-drawer-highlight">
           <span class="drawer-icon">📲</span> <strong>Sporcu QR Kartımı Sorgula</strong>
+        </a>
+        <a href="#basvuru" class="gtok-drawer-link gtok-drawer-highlight" id="drawer-basvuru-link" style="display:none;" onclick="closeMobileMenu()">
+          <span class="drawer-icon">📝</span> <strong>Kontenjan Başvurusu</strong>
         </a>
         <a href="#uyelik" class="gtok-drawer-link" onclick="closeMobileMenu()">
           <span class="drawer-icon">🏹</span> KTÜ Mobil ile Kulübe Katıl
@@ -273,6 +277,41 @@
       </div>
     </section>
 
+    <!-- 5b. KONTENJAN BAŞVURUSU (sadece kontenjan açıkken website.js tarafından gösterilir) -->
+    <section class="gtok-section" id="basvuru" style="display:none;">
+      <div class="gtok-container">
+        <div class="bv-card">
+          <div class="section-eyebrow">Boş Kontenjan</div>
+          <h2 class="section-heading" style="font-size:1.7rem;">Antrenman Kontenjan Başvurusu</h2>
+          <p class="bv-lead">Antrenman gruplarında açılan boş yerler için başvuru formu. Yerler başvuru sırasına göre dolar; başvurunuz kulüp yönetimi onayladıktan sonra kesinleşir.</p>
+
+          <form id="bv-form" novalidate>
+            <div id="bv-msg" class="bv-msg" role="alert"></div>
+            <div class="bv-field">
+              <label for="bv-ad">Ad Soyad</label>
+              <input id="bv-ad" type="text" autocomplete="name" maxlength="80" required>
+            </div>
+            <div class="bv-field">
+              <label for="bv-no">Öğrenci Numarası</label>
+              <input id="bv-no" type="text" inputmode="numeric" maxlength="12" required>
+            </div>
+            <div class="bv-field">
+              <label for="bv-tel">Telefon</label>
+              <input id="bv-tel" type="tel" autocomplete="tel" placeholder="05xx xxx xx xx" maxlength="20" required>
+            </div>
+            <div class="bv-field">
+              <label for="bv-seans">Antrenman Seansı</label>
+              <select id="bv-seans" required></select>
+              <div class="bv-hint">Sadece boş yeri olan seanslar listelenir.</div>
+            </div>
+            <button id="bv-submit" type="submit" class="btn-primary bv-submit">Başvuruyu Gönder</button>
+            <p class="bv-kvkk">Paylaştığınız bilgiler yalnızca kulüp antrenman kaydı ve sizinle iletişim kurmak amacıyla kullanılır, üçüncü kişilerle paylaşılmaz.</p>
+          </form>
+          <div id="bv-done" class="bv-msg ok"></div>
+        </div>
+      </div>
+    </section>
+
     <!-- 6. KULÜBE KATIL / KTÜ MOBİL YÖNLENDİRME -->
     <section class="gtok-section" id="uyelik">
       <div class="gtok-container">
@@ -308,11 +347,6 @@
                 </div>
               </li>
             </ul>
-
-            <!-- Kontenjan başvurusu açıkken website.js tarafından gösterilir -->
-            <a href="basvuru.html" id="kontenjan-basvuru-cta" class="btn-primary" style="display:none; margin:0 0 1rem;">
-              📝 Boş kontenjan var — Antrenman başvurusu yap →
-            </a>
 
             <div class="ktu-apply-actions">
               <a href="https://www.instagram.com/ktuokculuk/" target="_blank" rel="noopener" class="btn-insta-follow"
@@ -456,14 +490,14 @@
       window.supabase = supabase;
     }
   </script>
-  <script src="js/supabase-config.js?v=20261128_basvuru"></script>
+  <script src="js/supabase-config.js?v=20261128_basvuru2"></script>
 
   <!-- Yerel QR Kütüphanesi & Resmi Sporcu Veri Havuzu -->
   <script src="lib/qrcode.min.js?v=20261024_v15"></script>
   <script src="js/students-data.js?v=20261024_v15"></script>
 
   <!-- Kulüp Web Sitesi JS -->
-  <script src="js/website.js?v=20261128_basvuru"></script><!-- Mergen AI - Geleneksel Türk Okçuluğu Asistanı Başlangıcı -->
+  <script src="js/website.js?v=20261128_basvuru2"></script><!-- Mergen AI - Geleneksel Türk Okçuluğu Asistanı Başlangıcı -->
 <!DOCTYPE html>
 <html lang="tr">
 <head>

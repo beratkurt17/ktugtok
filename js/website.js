@@ -1318,18 +1318,73 @@ function renderBoardMembers() {
 }
 
 // Buluttan (Supabase) canlı verileri çek ve sayfayı anında güncelle
+/* ---------- KONTENJAN BAŞVURU FORMU ----------
+ * Kontroller Supabase'deki basvuru_yap fonksiyonunda yapılır; elenenler listesi tarayıcıya hiç gelmez.
+ * Paylaşım linki: https://ktugtok.net/?basvuru  → sayfa açılınca forma kaydırır.
+ */
+async function initKontenjanBasvuru() {
+  const section = document.getElementById('basvuru');
+  const form = document.getElementById('bv-form');
+  const client = (window.SupabaseDB && typeof SupabaseDB.getClient === 'function') ? SupabaseDB.getClient() : null;
+  if (!section || !form || !client) return;
+
+  const $ = id => document.getElementById(id);
+  const showMsg = text => { const el = $('bv-msg'); el.textContent = text; el.className = 'bv-msg err'; };
+
+  async function loadSeanslar() {
+    const { data, error } = await client.rpc('basvuru_kontenjan');
+    const acik = (!error && Array.isArray(data)) ? data.filter(r => r.kalan > 0) : [];
+    const goster = acik.length > 0;
+    section.style.display = goster ? '' : 'none';
+    ['nav-basvuru-item', 'drawer-basvuru-link'].forEach(id => { const el = $(id); if (el) el.style.display = goster ? '' : 'none'; });
+    if (!goster) return false;
+
+    const sel = $('bv-seans');
+    const onceki = sel.value;
+    sel.innerHTML = '<option value="">— Seans seçin —</option>';
+    acik.forEach(r => {
+      const opt = document.createElement('option');
+      opt.value = r.seans;
+      opt.textContent = `${r.seans} · ${r.kalan} yer kaldı`;
+      sel.appendChild(opt);
+    });
+    if (acik.some(r => r.seans === onceki)) sel.value = onceki;
+    return true;
+  }
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const ad = $('bv-ad').value.trim();
+    const no = $('bv-no').value.trim();
+    const tel = $('bv-tel').value.trim();
+    const seans = $('bv-seans').value;
+    if (!ad || !no || !tel || !seans) { showMsg('Lütfen tüm alanları doldurun.'); return; }
+
+    const btn = $('bv-submit');
+    btn.disabled = true; btn.textContent = 'Gönderiliyor...';
+    const { data, error } = await client.rpc('basvuru_yap', { p_ad: ad, p_no: no, p_tel: tel, p_seans: seans });
+    btn.disabled = false; btn.textContent = 'Başvuruyu Gönder';
+
+    if (error || !data) { showMsg('Başvuru gönderilemedi. İnternet bağlantınızı kontrol edip tekrar deneyin.'); return; }
+    if (!data.ok) { showMsg(data.mesaj); loadSeanslar(); return; }
+    form.style.display = 'none';
+    $('bv-done').textContent = '✓ ' + data.mesaj;
+    $('bv-done').style.display = 'block';
+  });
+
+  const acik = await loadSeanslar();
+  // ?basvuru linkiyle gelindiyse forma kaydır (sayfa başa kaydırıldıktan sonra)
+  if (acik && new URLSearchParams(location.search).has('basvuru')) {
+    setTimeout(() => section.scrollIntoView({ behavior: 'smooth', block: 'start' }), 400);
+  }
+}
+
 async function initSupabaseWebsiteSync() {
   try {
     if (!window.SupabaseDB) return;
 
-    // 0. Açık kontenjan varsa üyelik bölümünde başvuru butonunu göster
-    const bvClient = typeof SupabaseDB.getClient === 'function' ? SupabaseDB.getClient() : null;
-    if (bvClient) {
-      bvClient.rpc('basvuru_kontenjan').then(({ data, error }) => {
-        const cta = document.getElementById('kontenjan-basvuru-cta');
-        if (cta && !error && Array.isArray(data) && data.some(r => r.kalan > 0)) cta.style.display = 'inline-flex';
-      });
-    }
+    // 0. Kontenjan başvuru formu (açıksa göster)
+    initKontenjanBasvuru();
 
     // 1. Duyuruları Supabase Bulutundan çek
     if (typeof SupabaseDB.getAnnouncementsCloud === 'function') {
