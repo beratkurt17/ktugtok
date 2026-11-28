@@ -44,6 +44,15 @@ function initAdminUI() {
   if (isAdminAuthed()) {
     showAdminUI();
   }
+  // Gerçek oturum yoksa bayrağı temizle (bayrak sadece arayüz içindir)
+  if (window.SupabaseDB && typeof window.SupabaseDB.hasSession === 'function') {
+    window.SupabaseDB.hasSession().then(ok => {
+      if (!ok && isAdminAuthed()) {
+        sessionStorage.removeItem('gtok_admin_auth');
+        window.location.reload();
+      }
+    });
+  }
 }
 
 // Admin araçlarını görünür yap
@@ -104,7 +113,7 @@ window.openAdminLoginModal = function() {
     </div>
     <div class="modal-form-group" style="margin-bottom:1rem;">
       <label class="modal-form-label" for="admin-login-pass">Şifre</label>
-      <input type="password" id="admin-login-pass" class="modal-form-input"
+      <input type="password" id="admin-login-pass" class="modal-form-input" autocomplete="current-password"
         placeholder="Antrenör şifresi..."
         autofocus
         style="letter-spacing:0.15em;"
@@ -114,18 +123,7 @@ window.openAdminLoginModal = function() {
     <div id="admin-login-error" style="display:none; color:#f87171; font-size:0.82rem; margin-bottom:0.75rem; text-align:center;">⚠️ Hatalı şifre. Lütfen tekrar deneyin.</div>
     <div style="display:flex; flex-direction:column; gap:0.75rem;">
       <button id="admin-login-submit" class="btn-primary" style="padding:0.65rem 1.35rem; font-size:0.92rem; cursor:pointer; width:100%;"
-        onclick="
-          const p = document.getElementById('admin-login-pass').value;
-          const valid = localStorage.getItem('gtok_admin_password') || 'gtok2026';
-          if (p === valid || p === 'gtok2026' || p === '1234') {
-            setAdminAuthed();
-            closeGtokModal();
-          } else {
-            document.getElementById('admin-login-error').style.display = 'block';
-            document.getElementById('admin-login-pass').value = '';
-            document.getElementById('admin-login-pass').focus();
-          }
-        "
+        onclick="gtokAdminLogin('admin-login', null)"
       >🔓 Giriş Yap & Araçları Aç</button>
       <button onclick="closeGtokModal()" class="btn-secondary" style="padding:0.5rem 1.1rem; font-size:0.88rem; cursor:pointer; width:100%;">İptal</button>
     </div>
@@ -380,6 +378,31 @@ function setAdminAuthed() {
   showAdminUI(); // Butonları anında göster
 }
 
+// Şifre Supabase sunucusunda doğrulanır; kodda hiçbir şifre tutulmaz.
+// prefix: 'admin-login' | 'admin-gate'  (input id'leri: <prefix>-pass, <prefix>-error, <prefix>-submit)
+window.gtokAdminLogin = async function(prefix, onSuccess) {
+  const passEl = document.getElementById(prefix + '-pass');
+  const errEl = document.getElementById(prefix + '-error');
+  const btn = document.getElementById(prefix + '-submit');
+  const pass = passEl ? passEl.value : '';
+  if (!pass) {
+    if (errEl) { errEl.textContent = '⚠️ Şifre giriniz.'; errEl.style.display = 'block'; }
+    return;
+  }
+  const oldText = btn ? btn.textContent : '';
+  if (btn) { btn.disabled = true; btn.textContent = 'Kontrol ediliyor...'; }
+  const res = window.SupabaseDB ? await window.SupabaseDB.signIn(pass) : { ok: false, error: 'Sunucuya bağlanılamadı.' };
+  if (btn) { btn.disabled = false; btn.textContent = oldText; }
+  if (res.ok) {
+    setAdminAuthed();
+    closeGtokModal();
+    if (typeof onSuccess === 'function') setTimeout(onSuccess, 80);
+  } else {
+    if (errEl) { errEl.textContent = '⚠️ ' + res.error; errEl.style.display = 'block'; }
+    if (passEl) { passEl.value = ''; passEl.focus(); }
+  }
+};
+
 // Şifre giriş formu gösterir; doğruysa callback'i çağırır
 function showAdminGate(onSuccess) {
   const modal = document.getElementById('gtok-modal');
@@ -398,7 +421,7 @@ function showAdminGate(onSuccess) {
     </div>
     <div class="modal-form-group" style="margin-bottom:1rem;">
       <label class="modal-form-label" for="admin-gate-pass">Şifre</label>
-      <input type="password" id="admin-gate-pass" class="modal-form-input"
+      <input type="password" id="admin-gate-pass" class="modal-form-input" autocomplete="current-password"
         placeholder="Antrenör şifresi..."
         autofocus
         style="letter-spacing:0.15em;"
@@ -409,19 +432,7 @@ function showAdminGate(onSuccess) {
     <div style="display:flex; gap:0.75rem; justify-content:flex-end;">
       <button onclick="closeGtokModal()" class="btn-secondary" style="padding:0.5rem 1.1rem; font-size:0.88rem; cursor:pointer;">İptal</button>
       <button id="admin-gate-submit" class="btn-primary" style="padding:0.5rem 1.35rem; font-size:0.88rem; cursor:pointer;"
-        onclick="
-          const p = document.getElementById('admin-gate-pass').value;
-          const valid = localStorage.getItem('gtok_admin_password') || 'gtok2026';
-          if (p === valid || p === 'gtok2026' || p === '1234') {
-            setAdminAuthed();
-            closeGtokModal();
-            setTimeout(function(){ onScheduleGateSuccess(); }, 80);
-          } else {
-            document.getElementById('admin-gate-error').style.display = 'block';
-            document.getElementById('admin-gate-pass').value = '';
-            document.getElementById('admin-gate-pass').focus();
-          }
-        "
+        onclick="gtokAdminLogin('admin-gate', window.onScheduleGateSuccess)"
       >Giriş Yap</button>
     </div>
   `;

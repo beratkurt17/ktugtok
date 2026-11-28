@@ -45,36 +45,52 @@
       <form id="admin-auth-form" onsubmit="handleAdminLogin(event)">
         <div style="margin-bottom:1.25rem; text-align:left;">
           <label style="display:block; font-size:0.8rem; font-weight:600; color:#cbd5e1; margin-bottom:0.4rem;">Antrenör / Yönetici Şifresi</label>
-          <input type="password" id="admin-auth-pass" class="form-control" placeholder="Şifrenizi giriniz..." autofocus required style="width:100%; padding:0.75rem 1rem; background:rgba(0,0,0,0.35); border:1px solid var(--border-color); color:#fff; border-radius:var(--radius-md);">
+          <input type="password" id="admin-auth-pass" class="form-control" placeholder="Şifrenizi giriniz..." autocomplete="current-password" required style="width:100%; padding:0.75rem 1rem; background:rgba(0,0,0,0.35); border:1px solid var(--border-color); color:#fff; border-radius:var(--radius-md);">
           <div id="admin-auth-error" style="color:#f87171; font-size:0.8rem; margin-top:0.4rem; display:none;">⚠️ Şifre hatalı! Lütfen antrenör şifresini kontrol ediniz.</div>
         </div>
-        <button type="submit" class="btn btn-primary" style="width:100%; padding:0.75rem; font-weight:700; margin-bottom:0.75rem;">Sistemi Aç</button>
+        <button type="submit" id="admin-auth-submit" class="btn btn-primary" style="width:100%; padding:0.75rem; font-weight:700; margin-bottom:0.75rem;">Sistemi Aç</button>
         <a href="index.html" class="btn btn-secondary" style="width:100%; display:inline-block; padding:0.65rem; text-decoration:none; text-align:center;">⬅ Kulüp Web Sitesine Dön</a>
       </form>
     </div>
   </div>
   <script>
-    function checkAdminAuth() {
-      const auth = sessionStorage.getItem('gtok_admin_auth');
+    // Şifre kodda tutulmaz: giriş Supabase sunucusunda doğrulanır (js/supabase-config.js → signIn)
+    function showAuthOverlay(show) {
       const overlay = document.getElementById('admin-auth-overlay');
-      if (auth === 'true') {
-        if (overlay) overlay.style.display = 'none';
-      } else {
-        if (overlay) overlay.style.display = 'flex';
+      if (overlay) overlay.style.display = show ? 'flex' : 'none';
+    }
+    async function checkAdminAuth() {
+      // Arayüz bayrağıyla hızlı aç, ardından gerçek oturumu doğrula
+      showAuthOverlay(sessionStorage.getItem('gtok_admin_auth') !== 'true');
+      const ok = window.SupabaseDB ? await window.SupabaseDB.hasSession() : false;
+      if (!ok) sessionStorage.removeItem('gtok_admin_auth');
+      showAuthOverlay(!ok);
+      if (!ok) {
+        const target = document.getElementById('admin-auth-pass');
+        if (target) target.focus();
       }
     }
-    function handleAdminLogin(e) {
+    async function handleAdminLogin(e) {
       e.preventDefault();
-      const pass = document.getElementById('admin-auth-pass').value.trim();
-      const savedPass = localStorage.getItem('gtok_admin_password') || 'gtok2026';
-      if (pass === savedPass) {
+      const pass = document.getElementById('admin-auth-pass').value;
+      const errEl = document.getElementById('admin-auth-error');
+      const btn = document.getElementById('admin-auth-submit');
+      btn.disabled = true; btn.textContent = 'Kontrol ediliyor...';
+      const res = window.SupabaseDB ? await window.SupabaseDB.signIn(pass) : { ok: false, error: 'Sunucuya bağlanılamadı.' };
+      btn.disabled = false; btn.textContent = 'Sistemi Aç';
+      if (res.ok) {
         sessionStorage.setItem('gtok_admin_auth', 'true');
-        document.getElementById('admin-auth-overlay').style.display = 'none';
+        showAuthOverlay(false);
+        // Giriş sonrası verileri kullanıcının yetkisiyle yeniden çek
+        if (window.Storage && typeof window.Storage.pullFromCloud === 'function') window.Storage.pullFromCloud();
       } else {
-        document.getElementById('admin-auth-error').style.display = 'block';
+        errEl.textContent = '⚠️ ' + res.error;
+        errEl.style.display = 'block';
+        document.getElementById('admin-auth-pass').value = '';
       }
     }
-    checkAdminAuth();
+    showAuthOverlay(sessionStorage.getItem('gtok_admin_auth') !== 'true');
+    document.addEventListener('DOMContentLoaded', checkAdminAuth);
   </script>
 
   <!-- Üst Bar / Header -->
@@ -1036,7 +1052,7 @@
       window.supabase = supabase;
     }
   </script>
-  <script src="js/supabase-config.js?v=20261024_v14"></script>
+  <script src="js/supabase-config.js?v=20261128_auth"></script>
 
   <!-- Uygulama Scriptleri -->
   <script src="js/students-data.js?v=20261024_v15"></script>

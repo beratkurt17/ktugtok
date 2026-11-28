@@ -6,6 +6,10 @@ const DEFAULT_SUPABASE_CONFIG = {
   anonKey: 'sb_publishable_maQ3wMcw7_YbWitk_hwHjQ_0oNP3TxX'
 };
 
+// Tek ortak antrenör hesabı. E-posta gizli değildir; şifre Supabase sunucusunda doğrulanır.
+// Supabase → Authentication → Users'ta bu e-postayla bir kullanıcı oluşturulmalıdır.
+const GTOK_ADMIN_EMAIL = 'antrenor@ktugtok.net';
+
 const SupabaseDB = {
   client: null,
   isConnected: false,
@@ -45,6 +49,63 @@ const SupabaseDB = {
     this.updateStatusBadge('disconnected', 'Yerel Mod (Çevrimdışı)');
   },
 
+  // Tek bir Supabase istemcisi (oturum sekme kapanınca biter: sessionStorage)
+  getClient() {
+    if (this.client) return this.client;
+    const config = this.getConfig();
+    if (!config.url || !config.anonKey) return null;
+    if (!window.supabase || typeof window.supabase.createClient !== 'function') return null;
+    this.client = window.supabase.createClient(config.url, config.anonKey, {
+      auth: { storage: window.sessionStorage, persistSession: true, autoRefreshToken: true }
+    });
+    return this.client;
+  },
+
+  // --- YÖNETİCİ GİRİŞİ (Supabase Auth) ---
+  // Şifre kodda tutulmaz; Supabase sunucusunda doğrulanır.
+  async signIn(password) {
+    const client = this.getClient();
+    if (!client) return { ok: false, error: 'Sunucuya bağlanılamadı. İnternet bağlantınızı kontrol edin.' };
+    try {
+      const { error } = await client.auth.signInWithPassword({ email: GTOK_ADMIN_EMAIL, password });
+      if (error) {
+        const msg = /invalid login credentials/i.test(error.message)
+          ? 'Hatalı şifre. Lütfen tekrar deneyin.'
+          : (error.message || 'Giriş yapılamadı.');
+        return { ok: false, error: msg };
+      }
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, error: 'Sunucuya bağlanılamadı. İnternet bağlantınızı kontrol edin.' };
+    }
+  },
+
+  async signOut() {
+    const client = this.getClient();
+    if (client) { try { await client.auth.signOut(); } catch (_) {} }
+  },
+
+  async hasSession() {
+    const client = this.getClient();
+    if (!client) return false;
+    try {
+      const { data } = await client.auth.getSession();
+      return !!(data && data.session);
+    } catch { return false; }
+  },
+
+  // REST istekleri için: giriş yapılmışsa kullanıcının anahtarı, değilse herkese açık anahtar
+  async getAccessToken() {
+    const client = this.getClient();
+    if (client) {
+      try {
+        const { data } = await client.auth.getSession();
+        if (data && data.session) return data.session.access_token;
+      } catch (_) {}
+    }
+    return this.getConfig().anonKey;
+  },
+
   // Supabase istemcisini başlat
   async init() {
     const config = this.getConfig();
@@ -62,7 +123,7 @@ const SupabaseDB = {
 
     try {
       this.updateStatusBadge('connecting', 'Buluta Bağlanıyor...');
-      this.client = window.supabase.createClient(config.url, config.anonKey);
+      this.getClient();
 
       // Bağlantıyı test etmek için ufak bir okuma isteği
       const { data, error } = await this.client.from('students').select('id').limit(1);
@@ -371,7 +432,7 @@ const SupabaseDB = {
       const res = await fetch(`${config.url}/rest/v1/settings?key=eq.club_announcements&select=value`, {
         headers: {
           'apikey': config.anonKey,
-          'Authorization': `Bearer ${config.anonKey}`
+          'Authorization': `Bearer ${await this.getAccessToken()}`
         }
       });
       if (!res.ok) return null;
@@ -393,7 +454,7 @@ const SupabaseDB = {
         method: 'POST',
         headers: {
           'apikey': config.anonKey,
-          'Authorization': `Bearer ${config.anonKey}`,
+          'Authorization': `Bearer ${await this.getAccessToken()}`,
           'Content-Type': 'application/json',
           'Prefer': 'resolution=merge-duplicates,return=representation'
         },
@@ -417,7 +478,7 @@ const SupabaseDB = {
       const res = await fetch(`${config.url}/rest/v1/settings?key=eq.club_sessions&select=value`, {
         headers: {
           'apikey': config.anonKey,
-          'Authorization': `Bearer ${config.anonKey}`
+          'Authorization': `Bearer ${await this.getAccessToken()}`
         }
       });
       if (!res.ok) return null;
@@ -439,7 +500,7 @@ const SupabaseDB = {
         method: 'POST',
         headers: {
           'apikey': config.anonKey,
-          'Authorization': `Bearer ${config.anonKey}`,
+          'Authorization': `Bearer ${await this.getAccessToken()}`,
           'Content-Type': 'application/json',
           'Prefer': 'resolution=merge-duplicates,return=representation'
         },
@@ -463,7 +524,7 @@ const SupabaseDB = {
       const setRes = await fetch(`${config.url}/rest/v1/settings?key=eq.club_settings&select=value`, {
         headers: {
           'apikey': config.anonKey,
-          'Authorization': `Bearer ${config.anonKey}`
+          'Authorization': `Bearer ${await this.getAccessToken()}`
         }
       });
       if (!setRes.ok) return null;
@@ -475,7 +536,7 @@ const SupabaseDB = {
       const stuRes = await fetch(`${config.url}/rest/v1/students?id=in.(${roleIds.join(',')})`, {
         headers: {
           'apikey': config.anonKey,
-          'Authorization': `Bearer ${config.anonKey}`
+          'Authorization': `Bearer ${await this.getAccessToken()}`
         }
       });
       if (!stuRes.ok) return null;
