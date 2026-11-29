@@ -126,20 +126,58 @@ const BasvuruAdmin = {
     this.renderAnaliz();
   },
 
+  // Elenenler listesindeki kişileri seanslarına göre say (aynı kişinin farklı yazımları tek sayılır)
+  elenenSayilari() {
+    const key = id => String(id || '').trim().toUpperCase();
+    const students = Storage.getStudents();
+    const byId = {}, byName = {};
+    students.forEach(st => { byId[key(st.id)] = st; byName[this.normalize(st.name)] = st; });
+
+    const sayac = {};
+    const sayilan = new Set();
+    const eslesmeyen = [];
+    this.engelliler.forEach(e => {
+      const st = (e.student_id && byId[key(e.student_id)]) || byName[e.ad_norm || this.normalize(e.ad_soyad)];
+      if (!st || !(st.session || '').trim()) { eslesmeyen.push(e.ad_soyad); return; }
+      if (sayilan.has(key(st.id))) return; // alternatif yazım, kişi zaten sayıldı
+      sayilan.add(key(st.id));
+      const seans = st.session.trim();
+      sayac[seans] = (sayac[seans] || 0) + 1;
+    });
+    return { sayac, eslesmeyen };
+  },
+
+  elenenlereGoreDoldur() {
+    const { sayac, eslesmeyen } = this.elenenSayilari();
+    let toplam = 0;
+    document.querySelectorAll('.bv-kontenjan-input').forEach(inp => {
+      const n = sayac[inp.dataset.seans] || 0;
+      inp.value = n;
+      toplam += n;
+    });
+    alert(`Kontenjanlar elenen sayısına göre dolduruldu (toplam ${toplam} yer).` +
+      (eslesmeyen.length ? `\n\nSeansı bulunamayan: ${eslesmeyen.join(', ')}` : '') +
+      `\n\nKalıcı olması için "Ayarları Kaydet"e basın.`);
+  },
+
   renderAyarlar() {
     const sessions = Storage.getSessions();
+    const elenen = this.elenenSayilari().sayac;
+    const kayitliYok = Object.keys(this.ayar.kontenjan || {}).length === 0;
     const doluluk = {};
     this.basvurular.forEach(b => { if (b.durum !== 'reddedildi') doluluk[b.seans] = (doluluk[b.seans] || 0) + 1; });
     const link = location.origin + location.pathname.replace(/[^/]*$/, '') + '?basvuru';
 
     const rows = sessions.map(s => {
-      const k = parseInt(this.ayar.kontenjan[s.name], 10) || 0;
+      // Henüz kontenjan kaydedilmediyse kutular elenen sayısıyla önceden doldurulur
+      const k = kayitliYok ? (elenen[s.name] || 0) : (parseInt(this.ayar.kontenjan[s.name], 10) || 0);
       const d = doluluk[s.name] || 0;
       return `
         <tr>
           <td style="padding:0.45rem 0.5rem;color:#e2e8f0;">${this.esc(s.name)}</td>
           <td style="padding:0.45rem 0.5rem;"><input type="number" min="0" max="50" class="form-control bv-kontenjan-input"
             data-seans="${this.esc(s.name)}" value="${k}" style="width:80px;padding:0.35rem 0.5rem;"></td>
+          <td style="padding:0.45rem 0.5rem;color:#f87171;">${elenen[s.name] || 0}</td>
           <td style="padding:0.45rem 0.5rem;color:#94a3b8;">${d} / ${k}</td>
         </tr>`;
     }).join('');
@@ -154,18 +192,21 @@ const BasvuruAdmin = {
           </label>
         </div>
         <p style="color:#94a3b8;font-size:0.85rem;margin-bottom:0.75rem;">
-          Her seans için açılacak boş yer sayısını girin. "Dolu" sütunu bekleyen + onaylanan başvuruları sayar; reddedilen başvurunun yeri tekrar açılır.
+          Her seans için açılacak boş yer sayısını girin. "Elenen" sütunu o seanstan elenen kişi sayısıdır.
+          "Dolu" sütunu bekleyen + onaylanan başvuruları sayar; reddedilen başvurunun yeri tekrar açılır.
         </p>
+        ${kayitliYok ? '<p style="color:#fbbf24;font-size:0.85rem;margin-bottom:0.75rem;">Kontenjanlar elenen sayısına göre önceden dolduruldu — henüz kaydedilmedi. Kontrol edip "Ayarları Kaydet"e basın.</p>' : ''}
         <div style="overflow-x:auto;">
           <table style="width:100%;border-collapse:collapse;font-size:0.9rem;">
             <thead><tr style="text-align:left;color:#94a3b8;font-size:0.8rem;">
-              <th style="padding:0.4rem 0.5rem;">Seans</th><th style="padding:0.4rem 0.5rem;">Kontenjan</th><th style="padding:0.4rem 0.5rem;">Dolu</th>
+              <th style="padding:0.4rem 0.5rem;">Seans</th><th style="padding:0.4rem 0.5rem;">Kontenjan</th><th style="padding:0.4rem 0.5rem;">Elenen</th><th style="padding:0.4rem 0.5rem;">Dolu</th>
             </tr></thead>
             <tbody>${rows}</tbody>
           </table>
         </div>
         <div style="display:flex;gap:0.75rem;flex-wrap:wrap;align-items:center;margin-top:1rem;">
           <button class="btn btn-primary" onclick="BasvuruAdmin.ayarKaydet()">💾 Ayarları Kaydet</button>
+          <button class="btn btn-secondary" onclick="BasvuruAdmin.elenenlereGoreDoldur()">🚫 Elenenlere Göre Doldur</button>
           <button class="btn btn-secondary" onclick="BasvuruAdmin.linkKopyala('${this.esc(link)}')">🔗 Başvuru Linkini Kopyala</button>
           <span style="color:#64748b;font-size:0.8rem;">${this.esc(link)}</span>
         </div>
