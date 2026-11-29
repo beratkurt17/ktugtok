@@ -1331,13 +1331,18 @@ async function initKontenjanBasvuru() {
   const $ = id => document.getElementById(id);
   const showMsg = text => { const el = $('bv-msg'); el.textContent = text; el.className = 'bv-msg err'; };
 
+  const linkleriGoster = goster => ['nav-basvuru-item', 'drawer-basvuru-link', 'hero-basvuru-btn']
+    .forEach(id => { const el = $(id); if (el) el.style.display = goster ? '' : 'none'; });
+
   async function loadSeanslar() {
     const { data, error } = await client.rpc('basvuru_kontenjan');
     const acik = (!error && Array.isArray(data)) ? data.filter(r => r.kalan > 0) : [];
     const goster = acik.length > 0;
     section.style.display = goster ? '' : 'none';
-    ['nav-basvuru-item', 'drawer-basvuru-link', 'hero-basvuru-btn'].forEach(id => { const el = $(id); if (el) el.style.display = goster ? '' : 'none'; });
+    linkleriGoster(goster);
     if (!goster) return false;
+    $('bv-geri-sayim').style.display = 'none';
+    if ($('bv-done').style.display !== 'block') form.style.display = '';
 
     const sel = $('bv-seans');
     const onceki = sel.value;
@@ -1372,7 +1377,47 @@ async function initKontenjanBasvuru() {
     $('bv-done').style.display = 'block';
   });
 
-  const acik = await loadSeanslar();
+  // Açılış saati ayarlıysa geri sayım göster; saat gelince form sayfa yenilenmeden açılır.
+  // Saat sunucudan alınır (telefon saati yanlış olsa da doğru sayar).
+  async function geriSayim() {
+    const { data, error } = await client.rpc('basvuru_acilis');
+    if (error || !data || !data.acilis) return false;
+
+    const acilis = new Date(data.acilis).getTime();
+    const fark = new Date(data.simdi).getTime() - Date.now(); // sunucu saati − cihaz saati
+    const simdi = () => Date.now() + fark;
+
+    $('bv-acilis-saat').textContent = new Date(acilis).toLocaleString('tr-TR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) + "'da";
+    form.style.display = 'none';
+    $('bv-geri-sayim').style.display = '';
+    section.style.display = '';
+    linkleriGoster(true);
+
+    const pad = n => String(n).padStart(2, '0');
+    let acildi = false;
+    const timer = setInterval(async () => {
+      const kalan = acilis - simdi();
+      if (kalan > 0) {
+        const t = Math.ceil(kalan / 1000);
+        $('bv-kalan').textContent = `${pad(Math.floor(t / 3600))}:${pad(Math.floor(t % 3600 / 60))}:${pad(t % 60)}`;
+        return;
+      }
+      if (acildi) return;
+      acildi = true;
+      clearInterval(timer);
+      $('bv-kalan').textContent = 'Açılıyor...';
+      // Herkes aynı milisaniyede istek atmasın diye 0-1.5 sn arası küçük gecikme; açılmadıysa tekrar dene
+      await new Promise(r => setTimeout(r, Math.random() * 1500));
+      for (let i = 0; i < 20; i++) {
+        if (await loadSeanslar()) return;
+        await new Promise(r => setTimeout(r, 2000));
+      }
+      $('bv-kalan').textContent = 'Sayfayı yenileyin';
+    }, 250);
+    return true;
+  }
+
+  const acik = (await loadSeanslar()) || (await geriSayim());
   // ?basvuru linkiyle gelindiyse forma kaydır (sayfa başa kaydırıldıktan sonra)
   if (acik && new URLSearchParams(location.search).has('basvuru')) {
     setTimeout(() => section.scrollIntoView({ behavior: 'smooth', block: 'start' }), 400);

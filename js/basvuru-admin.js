@@ -164,6 +164,16 @@ const BasvuruAdmin = {
     const sessions = Storage.getSessions();
     const elenen = this.elenenSayilari().sayac;
     const kayitliYok = Object.keys(this.ayar.kontenjan || {}).length === 0;
+    const pad = n => String(n).padStart(2, '0');
+    const acilisDate = this.ayar.acilis ? new Date(this.ayar.acilis) : null;
+    const acilisInput = acilisDate
+      ? `${acilisDate.getFullYear()}-${pad(acilisDate.getMonth() + 1)}-${pad(acilisDate.getDate())}T${pad(acilisDate.getHours())}:${pad(acilisDate.getMinutes())}`
+      : '';
+    const bekliyor = this.ayar.acik && acilisDate && acilisDate > new Date();
+    const durumYazi = !this.ayar.acik ? 'Başvurular kapalı'
+      : bekliyor ? `⏰ ${acilisDate.toLocaleString('tr-TR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}'da açılacak`
+      : 'Başvurular AÇIK';
+    const durumRenk = !this.ayar.acik ? '#94a3b8' : bekliyor ? '#fbbf24' : '#4ade80';
     const doluluk = {};
     this.basvurular.forEach(b => { if (b.durum !== 'reddedildi') doluluk[b.seans] = (doluluk[b.seans] || 0) + 1; });
     const link = location.origin + location.pathname.replace(/[^/]*$/, '') + '?basvuru';
@@ -186,10 +196,19 @@ const BasvuruAdmin = {
       <div class="card" style="margin-bottom:1.25rem;">
         <div class="card-header">
           <h2 class="card-title"><span class="icon">⚙️</span> Kontenjan Ayarları</h2>
-          <label style="display:flex;align-items:center;gap:0.5rem;cursor:pointer;color:${this.ayar.acik ? '#4ade80' : '#94a3b8'};font-weight:700;">
+          <label style="display:flex;align-items:center;gap:0.5rem;cursor:pointer;color:${durumRenk};font-weight:700;">
             <input type="checkbox" id="bv-acik" ${this.ayar.acik ? 'checked' : ''} style="width:18px;height:18px;">
-            ${this.ayar.acik ? 'Başvurular AÇIK' : 'Başvurular kapalı'}
+            ${this.esc(durumYazi)}
           </label>
+        </div>
+        <div style="display:flex;gap:0.6rem;align-items:center;flex-wrap:wrap;margin-bottom:0.9rem;padding:0.7rem 0.8rem;background:rgba(255,255,255,0.02);border:1px solid var(--border-color);border-radius:var(--radius-md);">
+          <label for="bv-acilis" style="color:#cbd5e1;font-size:0.88rem;font-weight:600;">⏰ Otomatik açılış:</label>
+          <input type="datetime-local" id="bv-acilis" class="form-control" value="${acilisInput}" style="width:auto;padding:0.35rem 0.5rem;">
+          <button class="btn btn-secondary" style="padding:0.3rem 0.7rem;font-size:0.8rem;" onclick="document.getElementById('bv-acilis').value=''">Temizle</button>
+          <span style="color:#64748b;font-size:0.8rem;flex-basis:100%;">
+            Saat girip kutuyu işaretleyerek kaydederseniz form o saatte kendiliğinden açılır; o zamana kadar sitede geri sayım görünür.
+            Boş bırakırsanız kutu işaretlendiği anda açılır.
+          </span>
         </div>
         <p style="color:#94a3b8;font-size:0.85rem;margin-bottom:0.75rem;">
           Her seans için açılacak boş yer sayısını girin. "Elenen" sütunu o seanstan elenen kişi sayısıdır.
@@ -420,12 +439,17 @@ const BasvuruAdmin = {
       if (n > 0) kontenjan[inp.dataset.seans] = n;
     });
     const acik = document.getElementById('bv-acik').checked;
-    const value = { acik, kontenjan };
+    const acilisStr = (document.getElementById('bv-acilis') || {}).value || '';
+    const acilis = acilisStr ? new Date(acilisStr).toISOString() : null; // yerel saat → ISO (UTC)
+    const value = { acik, kontenjan, acilis };
     const { error } = await this.client().from('settings').upsert({ key: 'basvuru_ayarlari', value, updated_at: new Date().toISOString() });
     if (error) { alert('Kaydedilemedi: ' + error.message); return; }
     this.ayar = value;
     this.render();
-    alert(acik ? 'Kaydedildi. Başvuru formu açık.' : 'Kaydedildi. Başvuru formu kapalı.');
+    const ileride = acik && acilis && new Date(acilis) > new Date();
+    alert(!acik ? 'Kaydedildi. Başvuru formu kapalı.'
+      : ileride ? `Kaydedildi. Form ${new Date(acilis).toLocaleString('tr-TR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}'da kendiliğinden açılacak; o zamana kadar sitede geri sayım görünür.`
+      : 'Kaydedildi. Başvuru formu açık.');
   },
 
   linkKopyala(link) {
