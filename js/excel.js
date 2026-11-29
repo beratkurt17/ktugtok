@@ -66,20 +66,27 @@ const ExcelExporter = {
       return DAY_MAP[norm] ?? null;
     }
 
-    // TATİL HAFTASI: geçmişte kalan ve kulübün HİÇBİR grubunun yoklama kaydı olmayan takvim haftası
-    // (Pazartesi-Pazar). Örn. 4. ve 5. haftalarda hiç ders işlenmediyse bu haftalar sayılmaz.
+    // DERS OLMAYAN HAFTA (grup bazlı): geçmişte kalan ve O GRUBUN hiç yoklama kaydı olmayan takvim haftası
+    // (Pazartesi-Pazar). Tatil haftaları gruptan gruba farklı sıraya denk gelebilir
+    // (ör. Salı'da 4-5. hafta, Çarşamba'da 3-4. hafta); her grup kendi kayıtlarına göre değerlendirilir.
+    //   - Kulübün hiçbir grubunda ders yoksa  → "TATİL"
+    //   - Sadece bu grupta ders yoksa         → "DERS YOK"
     const clubDates = new Set(attendance.map(a => a.date));
-    function isHolidayWeek(dateStr) {
-      if (dateStr >= todayStr) return false; // gelecek / bu hafta henüz belli değil
+    function weekHasRecord(dateStr, dateSet) {
       const d = new Date(dateStr + 'T00:00:00');
       const monday = new Date(d);
       monday.setDate(d.getDate() - ((d.getDay() + 6) % 7));
       for (let i = 0; i < 7; i++) {
         const x = new Date(monday);
         x.setDate(monday.getDate() + i);
-        if (clubDates.has(toLocalDateStr(x))) return false;
+        if (dateSet.has(toLocalDateStr(x))) return true;
       }
-      return true;
+      return false;
+    }
+    function noLessonLabel(dateStr, sesDates) {
+      if (dateStr >= todayStr) return null;            // gelecek / bu hafta henüz belli değil
+      if (weekHasRecord(dateStr, sesDates)) return null; // bu grupta ders yapılmış
+      return weekHasRecord(dateStr, clubDates) ? 'DERS YOK' : 'TATİL';
     }
 
     // Seansın başlangıç tarihinden itibaren SABİT 40 ANTRENMAN haftası üret (tatil haftaları ayrıca işaretlenir)
@@ -118,13 +125,14 @@ const ExcelExporter = {
         }
       }
 
-      // 40 antrenman haftası üret; aradaki tatil haftaları { holiday: true } olarak eklenir
+      // 40 antrenman haftası üret; aradaki ders olmayan haftalar { holiday: 'TATİL' | 'DERS YOK' } olarak eklenir
+      const sesDates = new Set(sesRecs.map(a => a.date));
       const weeks = [];
       const cursor = new Date(startDate);
       let trainingCount = 0;
       while (trainingCount < TOTAL_WEEKS && weeks.length < TOTAL_WEEKS + 20) {
         const date = toLocalDateStr(cursor);
-        const holiday = isHolidayWeek(date);
+        const holiday = noLessonLabel(date, sesDates);
         weeks.push({ date, holiday });
         if (!holiday) trainingCount++;
         cursor.setDate(cursor.getDate() + 7);
@@ -177,7 +185,7 @@ const ExcelExporter = {
       const sesLabel = session.name || '';
       const dayTimeLabel = sesDay ? `${sesDay}${sesTime ? ' | ' + sesTime : ''}` : '';
       const titleRow = [`${settings.clubName || 'Karadeniz Teknik Üniversitesi Geleneksel Türk Okçuluk Kulübü'} – SPORCU DEVAM RAPORU – ${sesLabel}${dayTimeLabel ? ' [' + dayTimeLabel + ']' : ''}`];
-      const infoRow  = [`Rapor Tarihi: ${new Date().toLocaleDateString('tr-TR')} | Toplam ${trainingWeekCount} Antrenman Haftası${holidayCount ? ` (+${holidayCount} tatil haftası, hesaba katılmadı)` : ''}`];
+      const infoRow  = [`Rapor Tarihi: ${new Date().toLocaleDateString('tr-TR')} | Toplam ${trainingWeekCount} Antrenman Haftası${holidayCount ? ` (+${holidayCount} tatil / ders olmayan hafta, hesaba katılmadı)` : ''}`];
 
       // Hafta başlıkları: "1. Hafta(10/27)" formatında; tatil haftaları numaralanmaz: "TATİL(11/03)"
       let weekNo = 0;
@@ -185,7 +193,7 @@ const ExcelExporter = {
         ...weeks.map(w => {
           const mm = w.date.slice(5, 7);
           const dd = w.date.slice(8, 10);
-          return w.holiday ? `TATİL(${mm}/${dd})` : `${++weekNo}. Hafta(${mm}/${dd})`;
+          return w.holiday ? `${w.holiday}(${mm}/${dd})` : `${++weekNo}. Hafta(${mm}/${dd})`;
         }),
         'Katılım\n(Gün)', 'Katılım\nOranı'
       ];
