@@ -1318,6 +1318,128 @@ function renderBoardMembers() {
 }
 
 // Buluttan (Supabase) canlı verileri çek ve sayfayı anında güncelle
+/* ---------- GERİ SAYIM GERİLİM MÜZİĞİ ----------
+ * Dosya yok, telif yok: ses Web Audio ile tarayıcıda üretilir.
+ * Tarayıcılar dokunmadan ses çalmaya izin vermediği için müzik, ziyaretçinin sayfada
+ * herhangi bir yere İLK dokunuşunda / tıklamasında / tuş basışında kendiliğinden başlar (buton yok).
+ *   - Sürekli kalın uğultu + saniyede bir tik
+ *   - Son 60 sn uğultu yükselir; son 10 sn tik hızlanır (0,5 sn), son 5 sn daha da hızlanır (0,25 sn)
+ *   - Form açılınca müzik söner, kısa bir "açıldı" sesi çalar
+ * kalanMs: açılışa kalan süreyi (ms) veren fonksiyon. Dönen nesnenin bitir() metodu müziği kapatır.
+ */
+function gerilimMuzigi(kalanMs) {
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return { bitir() {} };
+
+  let ctx = null, master = null, droneGain = null, filtre = null, scheduler = null;
+  let sonraki = 0, bitti = false;
+  const olaylar = ['pointerdown', 'touchstart', 'mousedown', 'keydown', 'click'];
+
+  function tik(zaman, yuksek) {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = 'square';
+    o.frequency.value = yuksek ? 1500 : 1000;
+    g.gain.setValueAtTime(0.0001, zaman);
+    g.gain.exponentialRampToValueAtTime(yuksek ? 0.35 : 0.22, zaman + 0.004);
+    g.gain.exponentialRampToValueAtTime(0.0001, zaman + 0.05);
+    o.connect(g).connect(master);
+    o.start(zaman); o.stop(zaman + 0.06);
+  }
+
+  function nabiz(zaman) { // tok bir "güm" (kalp atışı hissi)
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(90, zaman);
+    o.frequency.exponentialRampToValueAtTime(45, zaman + 0.18);
+    g.gain.setValueAtTime(0.0001, zaman);
+    g.gain.exponentialRampToValueAtTime(0.6, zaman + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, zaman + 0.25);
+    o.connect(g).connect(master);
+    o.start(zaman); o.stop(zaman + 0.3);
+  }
+
+  function baslat() {
+    olaylar.forEach(e => document.removeEventListener(e, baslat, true));
+    if (bitti || ctx) return;
+    try { ctx = new AC(); } catch (_) { return; }
+    if (ctx.state === 'suspended') ctx.resume();
+
+    master = ctx.createGain();
+    master.gain.value = 0.0001;
+    master.connect(ctx.destination);
+    master.gain.exponentialRampToValueAtTime(0.5, ctx.currentTime + 1.5);
+
+    // Uğultu: iki hafif akortsuz testere dalga + alçak geçiren filtre (yavaş dalgalanan)
+    filtre = ctx.createBiquadFilter();
+    filtre.type = 'lowpass';
+    filtre.frequency.value = 180;
+    filtre.Q.value = 6;
+    droneGain = ctx.createGain();
+    droneGain.gain.value = 0.18;
+    [55, 55.6, 82.4].forEach(f => {
+      const o = ctx.createOscillator();
+      o.type = 'sawtooth';
+      o.frequency.value = f;
+      o.connect(filtre);
+      o.start();
+    });
+    const lfo = ctx.createOscillator(), lfoGain = ctx.createGain();
+    lfo.frequency.value = 0.15;
+    lfoGain.gain.value = 70;
+    lfo.connect(lfoGain).connect(filtre.frequency);
+    lfo.start();
+    filtre.connect(droneGain).connect(master);
+
+    // Zamanlayıcı: tikleri biraz ileriden planlar (takılmasız ritim)
+    sonraki = ctx.currentTime + 0.1;
+    let sayac = 0;
+    scheduler = setInterval(() => {
+      if (bitti) return;
+      const kalan = kalanMs() / 1000;
+      // Son 60 sn: uğultu yükselir ve parlaklaşır
+      const yogunluk = Math.max(0, Math.min(1, (60 - kalan) / 60));
+      droneGain.gain.setTargetAtTime(0.18 + yogunluk * 0.22, ctx.currentTime, 0.5);
+      filtre.frequency.setTargetAtTime(180 + yogunluk * 500, ctx.currentTime, 0.5);
+
+      const aralik = kalan <= 5 ? 0.25 : kalan <= 10 ? 0.5 : 1;
+      while (sonraki < ctx.currentTime + 0.2) {
+        tik(sonraki, kalan <= 10);
+        if (sayac % (aralik === 1 ? 2 : 4) === 0) nabiz(sonraki);
+        sayac++;
+        sonraki += aralik;
+      }
+    }, 50);
+  }
+
+  olaylar.forEach(e => document.addEventListener(e, baslat, true));
+
+  return {
+    bitir() {
+      if (bitti) return;
+      bitti = true;
+      olaylar.forEach(e => document.removeEventListener(e, baslat, true));
+      if (scheduler) clearInterval(scheduler);
+      if (!ctx) return;
+      const t = ctx.currentTime;
+      // "Açıldı" sesi: yükselen iki nota
+      [[660, 0], [990, 0.12], [1320, 0.24]].forEach(([f, d]) => {
+        const o = ctx.createOscillator(), g = ctx.createGain();
+        o.type = 'triangle';
+        o.frequency.value = f;
+        g.gain.setValueAtTime(0.0001, t + d);
+        g.gain.exponentialRampToValueAtTime(0.4, t + d + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.5);
+        o.connect(g).connect(ctx.destination);
+        o.start(t + d); o.stop(t + d + 0.55);
+      });
+      master.gain.cancelScheduledValues(t);
+      master.gain.setValueAtTime(master.gain.value || 0.5, t);
+      master.gain.exponentialRampToValueAtTime(0.0001, t + 1.2);
+      setTimeout(() => { try { ctx.close(); } catch (_) {} }, 2000);
+    }
+  };
+}
+
 /* ---------- KONTENJAN BAŞVURU FORMU ----------
  * Kontroller Supabase'deki basvuru_yap fonksiyonunda yapılır; elenenler listesi tarayıcıya hiç gelmez.
  * Paylaşım linki: https://ktugtok.net/?basvuru  → sayfa açılınca forma kaydırır.
@@ -1394,6 +1516,7 @@ async function initKontenjanBasvuru() {
     linkleriGoster(true);
 
     const pad = n => String(n).padStart(2, '0');
+    const muzik = gerilimMuzigi(() => acilis - simdi()); // ilk dokunuşta başlar
     let acildi = false;
     const timer = setInterval(async () => {
       const kalan = acilis - simdi();
@@ -1405,6 +1528,7 @@ async function initKontenjanBasvuru() {
       if (acildi) return;
       acildi = true;
       clearInterval(timer);
+      muzik.bitir();
       $('bv-kalan').textContent = 'Açılıyor...';
       // Herkes aynı milisaniyede istek atmasın diye 0-1.5 sn arası küçük gecikme; açılmadıysa tekrar dene
       await new Promise(r => setTimeout(r, Math.random() * 1500));
