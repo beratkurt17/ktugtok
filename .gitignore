@@ -33,3 +33,6 @@ scratch/
 *.njsproj
 *.sln
 *.sw?
+
+# Kişisel veri içeren elenenler listesi (sadece Supabase'e yüklenir)
+supabase_elenenler.sql

@@ -199,7 +199,7 @@ const BasvuruAdmin = {
   renderAtilanlar() {
     const kayitli = this.engelliler.map(e => `
       <div style="display:flex;justify-content:space-between;align-items:center;padding:0.4rem 0.5rem;border-bottom:1px solid rgba(255,255,255,0.05);">
-        <span style="color:#e2e8f0;">${this.esc(e.ad_soyad)} <span style="color:#64748b;font-size:0.78rem;">${this.esc(e.student_id || '')}</span></span>
+        <span style="color:#e2e8f0;">${this.esc(e.ad_soyad)} <span style="color:#64748b;font-size:0.78rem;">${this.esc([e.student_id, e.sebep].filter(Boolean).join(' · '))}</span></span>
         <button class="btn btn-secondary" style="padding:0.25rem 0.6rem;font-size:0.78rem;" onclick="BasvuruAdmin.engelKaldir(${e.id})">Listeden çıkar</button>
       </div>`).join('') || '<p style="color:#64748b;padding:0.5rem 0;">Liste boş.</p>';
 
