@@ -66,7 +66,23 @@ const ExcelExporter = {
       return DAY_MAP[norm] ?? null;
     }
 
-    // Seansın başlangıç tarihinden itibaren SABİT 40 haftalık tarih listesi üret
+    // TATİL HAFTASI: geçmişte kalan ve kulübün HİÇBİR grubunun yoklama kaydı olmayan takvim haftası
+    // (Pazartesi-Pazar). Örn. 4. ve 5. haftalarda hiç ders işlenmediyse bu haftalar sayılmaz.
+    const clubDates = new Set(attendance.map(a => a.date));
+    function isHolidayWeek(dateStr) {
+      if (dateStr >= todayStr) return false; // gelecek / bu hafta henüz belli değil
+      const d = new Date(dateStr + 'T00:00:00');
+      const monday = new Date(d);
+      monday.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+      for (let i = 0; i < 7; i++) {
+        const x = new Date(monday);
+        x.setDate(monday.getDate() + i);
+        if (clubDates.has(toLocalDateStr(x))) return false;
+      }
+      return true;
+    }
+
+    // Seansın başlangıç tarihinden itibaren SABİT 40 ANTRENMAN haftası üret (tatil haftaları ayrıca işaretlenir)
     function getWeekDates(session, sesStudents) {
       const dayNum = getDayNum(session);
 
@@ -102,14 +118,18 @@ const ExcelExporter = {
         }
       }
 
-      // 40 haftalık tarihleri üret
-      const dates = [];
+      // 40 antrenman haftası üret; aradaki tatil haftaları { holiday: true } olarak eklenir
+      const weeks = [];
       const cursor = new Date(startDate);
-      for (let w = 0; w < TOTAL_WEEKS; w++) {
-        dates.push(toLocalDateStr(cursor));
+      let trainingCount = 0;
+      while (trainingCount < TOTAL_WEEKS && weeks.length < TOTAL_WEEKS + 20) {
+        const date = toLocalDateStr(cursor);
+        const holiday = isHolidayWeek(date);
+        weeks.push({ date, holiday });
+        if (!holiday) trainingCount++;
         cursor.setDate(cursor.getDate() + 7);
       }
-      return dates;
+      return weeks;
     }
 
     // Seans time bilgisini al (session.time veya name'den parse et)
@@ -148,21 +168,24 @@ const ExcelExporter = {
 
       // Geçici session objesine day ekle (getWeekDates için)
       const sessionWithDay = { ...session, day: sesDay };
-      const weekDates = getWeekDates(sessionWithDay, sesStudents);
-      const weekCount = weekDates.length; // Her zaman 40
+      const weeks = getWeekDates(sessionWithDay, sesStudents);
+      const weekCount = weeks.length;                              // sütun sayısı (tatiller dahil)
+      const trainingWeekCount = weeks.filter(w => !w.holiday).length; // her zaman 40
+      const holidayCount = weekCount - trainingWeekCount;
 
       // Başlık satırları
       const sesLabel = session.name || '';
       const dayTimeLabel = sesDay ? `${sesDay}${sesTime ? ' | ' + sesTime : ''}` : '';
       const titleRow = [`${settings.clubName || 'Karadeniz Teknik Üniversitesi Geleneksel Türk Okçuluk Kulübü'} – SPORCU DEVAM RAPORU – ${sesLabel}${dayTimeLabel ? ' [' + dayTimeLabel + ']' : ''}`];
-      const infoRow  = [`Rapor Tarihi: ${new Date().toLocaleDateString('tr-TR')} | Toplam ${weekCount} Hafta`];
+      const infoRow  = [`Rapor Tarihi: ${new Date().toLocaleDateString('tr-TR')} | Toplam ${trainingWeekCount} Antrenman Haftası${holidayCount ? ` (+${holidayCount} tatil haftası, hesaba katılmadı)` : ''}`];
 
-      // Hafta başlıkları: "1. Hafta(10/27)" formatında
+      // Hafta başlıkları: "1. Hafta(10/27)" formatında; tatil haftaları numaralanmaz: "TATİL(11/03)"
+      let weekNo = 0;
       const headers = ['No', 'İsim Soyisim', 'Seans',
-        ...weekDates.map((d, i) => {
-          const mm = d.slice(5, 7);
-          const dd = d.slice(8, 10);
-          return `${i + 1}. Hafta(${mm}/${dd})`;
+        ...weeks.map(w => {
+          const mm = w.date.slice(5, 7);
+          const dd = w.date.slice(8, 10);
+          return w.holiday ? `TATİL(${mm}/${dd})` : `${++weekNo}. Hafta(${mm}/${dd})`;
         }),
         'Katılım\n(Gün)', 'Katılım\nOranı'
       ];
@@ -176,20 +199,21 @@ const ExcelExporter = {
 
       const weeklyCount = new Array(weekCount).fill(0);
       const studentRows = sesStudents.map((st, idx) => {
-        const marks = weekDates.map((d, wi) => {
-          const rec = recMap[st.id + '|' + d];
+        const marks = weeks.map((w, wi) => {
+          if (w.holiday) return '—';
+          const rec = recMap[st.id + '|' + w.date];
           if (!rec) return '';
           if (rec.status === 'İzinli') return 'İ';
           weeklyCount[wi]++;
           return 'G';
         });
         const totalDays = marks.filter(m => m === 'G').length;
-        const rate = weekCount > 0 ? `${totalDays} %${Math.round(totalDays / weekCount * 100)}` : '0 %0';
+        const rate = trainingWeekCount > 0 ? `${totalDays} %${Math.round(totalDays / trainingWeekCount * 100)}` : '0 %0';
         return [idx + 1, st.name, sesTime || session.name, ...marks, totalDays, rate];
       });
 
       const footerRow = ['', 'Haftalık Katılan Sporcu Sayısı', '',
-        ...weeklyCount, weeklyCount.reduce((a, b) => a + b, 0), ''
+        ...weeklyCount.map((c, wi) => weeks[wi].holiday ? '—' : c), weeklyCount.reduce((a, b) => a + b, 0), ''
       ];
 
       const wsData = [titleRow, infoRow, [], headers, ...studentRows, [], footerRow];
@@ -204,7 +228,7 @@ const ExcelExporter = {
       ws['!cols'] = colWidths;
 
       // İlk satırı birleştir (merge) — başlık tüm sütunları kapsasın
-      const totalCols = 3 + weekCount + 2; // No + İsim + Seans + 40 hafta + Katılım + Oran
+      const totalCols = 3 + weekCount + 2; // No + İsim + Seans + hafta sütunları + Katılım + Oran
       ws['!merges'] = [
         { s: { r: 0, c: 0 }, e: { r: 0, c: totalCols - 1 } }, // Başlık satırı
         { s: { r: 1, c: 0 }, e: { r: 1, c: totalCols - 1 } }  // Bilgi satırı

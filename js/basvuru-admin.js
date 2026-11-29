@@ -197,13 +197,36 @@ const BasvuruAdmin = {
   },
 
   renderAtilanlar() {
-    const kayitli = this.engelliler.map(e => `
-      <div style="display:flex;justify-content:space-between;align-items:center;padding:0.4rem 0.5rem;border-bottom:1px solid rgba(255,255,255,0.05);">
-        <span style="color:#e2e8f0;">${this.esc(e.ad_soyad)} <span style="color:#64748b;font-size:0.78rem;">${this.esc([e.student_id, e.sebep].filter(Boolean).join(' · '))}</span></span>
-        <button class="btn btn-secondary" style="padding:0.25rem 0.6rem;font-size:0.78rem;" onclick="BasvuruAdmin.engelKaldir(${e.id})">Listeden çıkar</button>
-      </div>`).join('') || '<p style="color:#64748b;padding:0.5rem 0;">Liste boş.</p>';
-
     const ilkTarih = Storage.getAttendance().reduce((m, a) => (!m || a.date < m) ? a.date : m, '');
+
+    // Sistemin hesapladığı devamsızlık (tatil haftaları hariç) — listedeki sayıları doğrulamak için
+    const sistem = {};
+    this.analiz(ilkTarih).forEach(r => { sistem[String(r.st.id).trim().toUpperCase()] = r; });
+    let dusukSayisi = 0;
+
+    const kayitli = this.engelliler.map(e => {
+      const r = e.student_id ? sistem[String(e.student_id).trim().toUpperCase()] : null;
+      let kontrol = '';
+      if (r) {
+        const dusuk = r.eksik < 3;
+        if (dusuk) dusukSayisi++;
+        kontrol = `<span style="font-size:0.78rem;font-weight:700;color:${dusuk ? '#fbbf24' : '#f87171'};white-space:nowrap;"
+          title="Grubun ${r.yapilan} antrenmanından ${r.gelen} tanesine katıldı (tatil haftaları hariç)">
+          ${dusuk ? '⚠️ ' : ''}Sistem: ${r.eksik} eksik</span>`;
+      }
+      return `
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:0.75rem;padding:0.4rem 0.5rem;border-bottom:1px solid rgba(255,255,255,0.05);">
+        <span style="color:#e2e8f0;flex:1;">${this.esc(e.ad_soyad)} <span style="color:#64748b;font-size:0.78rem;">${this.esc([e.student_id, e.sebep].filter(Boolean).join(' · '))}</span></span>
+        ${kontrol}
+        <button class="btn btn-secondary" style="padding:0.25rem 0.6rem;font-size:0.78rem;" onclick="BasvuruAdmin.engelKaldir(${e.id})">Listeden çıkar</button>
+      </div>`;
+    }).join('') || '<p style="color:#64748b;padding:0.5rem 0;">Liste boş.</p>';
+
+    const uyari = dusukSayisi > 0
+      ? `<div style="background:rgba(251,191,36,0.08);border:1px solid rgba(251,191,36,0.35);color:#fcd34d;border-radius:8px;padding:0.6rem 0.8rem;font-size:0.85rem;margin-bottom:0.75rem;">
+           ⚠️ Listedeki ${dusukSayisi} kaydın sistemdeki devamsızlığı 3'ün altında (tatil haftaları hariç hesaplandı). Bu kişileri kontrol edin; yoklama eksik girilmiş olabilir.
+         </div>`
+      : '';
 
     return `
       <div class="card" style="margin-bottom:1.25rem;">
@@ -214,6 +237,7 @@ const BasvuruAdmin = {
           Bu listedeki isimler başvuru formundan geçemez. Benzer isimle gelen başvurular ⚠️ ile işaretlenir.
           Liste yalnızca bu panelden görülüp düzenlenebilir; kulüp sitesine ve başvuru formuna hiçbir zaman gönderilmez.
         </p>
+        ${uyari}
         ${kayitli}
 
         <div style="display:flex;gap:0.5rem;margin-top:0.9rem;flex-wrap:wrap;">
@@ -224,6 +248,7 @@ const BasvuruAdmin = {
         <h3 style="color:#fff;font-size:1rem;margin:1.5rem 0 0.4rem;">Devamsızlık Analizi</h3>
         <p style="color:#94a3b8;font-size:0.82rem;margin-bottom:0.6rem;">
           Grubun antrenman yaptığı günler (o gruptan en az bir yoklama kaydı olan günler) ile sporcunun Geldi/İzinli kayıtları karşılaştırılır.
+          Hiç ders işlenmeyen tatil haftaları (ör. 4. ve 5. hafta) devamsızlık sayılmaz.
           3 ve üzeri eksiği olanlar otomatik işaretlenir — listeye eklemeden önce kontrol edin.
         </p>
         <div style="display:flex;gap:0.6rem;align-items:center;flex-wrap:wrap;margin-bottom:0.6rem;">
