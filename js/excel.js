@@ -72,6 +72,15 @@ const ExcelExporter = {
     //   - Kulübün hiçbir grubunda ders yoksa  → "TATİL"
     //   - Sadece bu grupta ders yoksa         → "DERS YOK"
     const clubDates = new Set(attendance.map(a => a.date));
+    // Antrenörün panelde işaretlediği tatil haftaları (Pazartesi tarihleri) — içinde kayıt olsa bile TATİL
+    const markedHolidays = (window.BasvuruAdmin && typeof BasvuruAdmin.tatilSeti === 'function')
+      ? BasvuruAdmin.tatilSeti() // panel ile aynı liste (varsayılan: 4. ve 5. hafta)
+      : new Set(Array.isArray(settings.tatilHaftalari) ? settings.tatilHaftalari : []);
+    function mondayOf(dateStr) {
+      const d = new Date(dateStr + 'T00:00:00');
+      d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+      return toLocalDateStr(d);
+    }
     function weekHasRecord(dateStr, dateSet) {
       const d = new Date(dateStr + 'T00:00:00');
       const monday = new Date(d);
@@ -84,6 +93,7 @@ const ExcelExporter = {
       return false;
     }
     function noLessonLabel(dateStr, sesDates) {
+      if (markedHolidays.has(mondayOf(dateStr))) return 'TATİL'; // panelde işaretli tatil
       if (dateStr >= todayStr) return null;            // gelecek / bu hafta henüz belli değil
       if (weekHasRecord(dateStr, sesDates)) return null; // bu grupta ders yapılmış
       return weekHasRecord(dateStr, clubDates) ? 'DERS YOK' : 'TATİL';
@@ -94,7 +104,7 @@ const ExcelExporter = {
       const dayNum = getDayNum(session);
 
       const studentIds = new Set(sesStudents.map(s => s.id));
-      const sesRecs = attendance.filter(a => studentIds.has(a.studentId));
+      const sesRecs = attendance.filter(a => studentIds.has(a.studentId) && a.date && !markedHolidays.has(mondayOf(a.date)));
 
       // Başlangıç tarihini belirle: en erken yoklama kaydı veya session startDate
       let startDate = null;

@@ -56,32 +56,61 @@ const BasvuruAdmin = {
   },
 
   // ─── Devamsızlık analizi ───────────────────────────────────────────────────
-  // Grubun antrenman günleri = o gruptan en az bir kişinin kaydı olan tarihler.
-  // Eksik = grubun antrenman günü sayısı − sporcunun G/İ kaydı olan gün sayısı.
+  // Excel "Sporcu Devam Raporu" ile aynı mantık, HAFTA bazlı (Pazartesi-Pazar):
+  //   * Grubun ders yaptığı haftalar = o gruptan en az bir yoklama kaydı olan haftalar.
+  //     Hiç kaydı olmayan haftalar (tatil, ders yapılmayan hafta) sayılmaz.
+  //   * Sporcu o hafta herhangi bir gün kaydı (Geldi / İzinli / Telafi) varsa katılmış sayılır.
+  //   * Eksik = grubun ders yaptığı hafta sayısı − sporcunun katıldığı hafta sayısı.
+  // Gün bazlı saymak hatalıydı: bir sporcunun başka gün telafiye gelmesi, o günü tüm grup için
+  // "ders günü" yapıp herkese fazladan devamsızlık yazıyordu.
+  haftaAnahtari(dateStr) {
+    const d = new Date(dateStr + 'T00:00:00');
+    d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); // haftanın Pazartesi'si
+    const y = d.getFullYear(), m = String(d.getMonth() + 1).padStart(2, '0'), g = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${g}`;
+  },
+
+  // Antrenörün işaretlediği tatil haftaları (Pazartesi tarihleri). Kulüp ayarlarında saklanır, buluta senkronlanır.
+  // Kayıtlı ayar yoksa varsayılan: dönemin 4. ve 5. takvim haftası (bu dönem ders yapılmadı).
+  tatilSeti() {
+    const list = (Storage.getSettings() || {}).tatilHaftalari;
+    if (Array.isArray(list)) return new Set(list);
+    const ilk = Storage.getAttendance().reduce((m, a) => (a.date && (!m || a.date < m)) ? a.date : m, '');
+    if (!ilk) return new Set();
+    const d = new Date(this.haftaAnahtari(ilk) + 'T00:00:00');
+    const key = x => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
+    const h4 = new Date(d); h4.setDate(d.getDate() + 21);
+    const h5 = new Date(d); h5.setDate(d.getDate() + 28);
+    return new Set([key(h4), key(h5)]);
+  },
+
   analiz(baslangic) {
     const key = id => String(id || '').trim().toUpperCase();
+    const tatil = this.tatilSeti();
     const students = Storage.getStudents();
     const byId = {};
     students.forEach(s => { byId[key(s.id)] = s; });
 
-    const grupGunleri = {};
-    const sporcuGunleri = {};
+    const grupHaftalari = {};
+    const sporcuHaftalari = {};
     Storage.getAttendance().forEach(a => {
-      if (baslangic && a.date < baslangic) return;
+      if (!a.date || (baslangic && a.date < baslangic)) return;
       const st = byId[key(a.studentId)];
       if (!st) return;
       const g = (st.session || '').trim();
-      (grupGunleri[g] = grupGunleri[g] || new Set()).add(a.date);
-      (sporcuGunleri[key(st.id)] = sporcuGunleri[key(st.id)] || new Set()).add(a.date);
+      const h = this.haftaAnahtari(a.date);
+      if (tatil.has(h)) return; // işaretli tatil haftası: içinde kayıt olsa bile sayılmaz
+      (grupHaftalari[g] = grupHaftalari[g] || new Set()).add(h);
+      (sporcuHaftalari[key(st.id)] = sporcuHaftalari[key(st.id)] || new Set()).add(h);
     });
 
     return students.map(st => {
       const g = (st.session || '').trim();
-      const gunler = grupGunleri[g] || new Set();
-      const geldigi = sporcuGunleri[key(st.id)] || new Set();
+      const haftalar = grupHaftalari[g] || new Set();
+      const katildigi = sporcuHaftalari[key(st.id)] || new Set();
       let gelen = 0;
-      geldigi.forEach(d => { if (gunler.has(d)) gelen++; });
-      return { st, yapilan: gunler.size, gelen, eksik: gunler.size - gelen };
+      katildigi.forEach(h => { if (haftalar.has(h)) gelen++; });
+      return { st, yapilan: haftalar.size, gelen, eksik: haftalar.size - gelen };
     });
   },
 
@@ -211,7 +240,7 @@ const BasvuruAdmin = {
         const dusuk = r.eksik < 3;
         if (dusuk) dusukSayisi++;
         kontrol = `<span style="font-size:0.78rem;font-weight:700;color:${dusuk ? '#fbbf24' : '#f87171'};white-space:nowrap;"
-          title="Grubun ${r.yapilan} antrenmanından ${r.gelen} tanesine katıldı (tatil haftaları hariç)">
+          title="Grubun ders yaptığı ${r.yapilan} haftanın ${r.gelen} tanesine katıldı (tatil / ders olmayan haftalar hariç)">
           ${dusuk ? '⚠️ ' : ''}Sistem: ${r.eksik} eksik</span>`;
       }
       return `
@@ -245,10 +274,12 @@ const BasvuruAdmin = {
           <button class="btn btn-secondary" onclick="BasvuruAdmin.engelEkleManuel()">+ Ekle</button>
         </div>
 
+        ${this.renderTatil()}
+
         <h3 style="color:#fff;font-size:1rem;margin:1.5rem 0 0.4rem;">Devamsızlık Analizi</h3>
         <p style="color:#94a3b8;font-size:0.82rem;margin-bottom:0.6rem;">
-          Grubun antrenman yaptığı günler (o gruptan en az bir yoklama kaydı olan günler) ile sporcunun Geldi/İzinli kayıtları karşılaştırılır.
-          Hiç ders işlenmeyen tatil haftaları (ör. 4. ve 5. hafta) devamsızlık sayılmaz.
+          Excel Sporcu Devam Raporu ile aynı hesap: grubun ders yaptığı haftalar ile sporcunun Geldi/İzinli/Telafi kaydı olan haftalar karşılaştırılır.
+          Grubun hiç dersi olmayan haftalar (tatil, ders yapılmayan hafta) devamsızlık sayılmaz.
           3 ve üzeri eksiği olanlar otomatik işaretlenir — listeye eklemeden önce kontrol edin.
         </p>
         <div style="display:flex;gap:0.6rem;align-items:center;flex-wrap:wrap;margin-bottom:0.6rem;">
@@ -285,12 +316,62 @@ const BasvuruAdmin = {
             <span style="flex:1;color:#e2e8f0;">${this.esc(r.st.name)}
               <span style="color:#64748b;font-size:0.78rem;"> · ${this.esc(r.st.session || 'Seans yok')}</span></span>
             <span style="color:#f87171;font-weight:700;font-size:0.85rem;">${r.eksik} eksik</span>
-            <span style="color:#64748b;font-size:0.78rem;">(${r.gelen}/${r.yapilan})</span>
+            <span style="color:#64748b;font-size:0.78rem;" title="Katıldığı hafta / grubun ders yaptığı hafta">(${r.gelen}/${r.yapilan} hafta)</span>
           </label>`).join('')}
       </div>`;
   },
 
   // ─── İşlemler ──────────────────────────────────────────────────────────────
+  renderTatil() {
+    const att = Storage.getAttendance().filter(a => a.date);
+    if (att.length === 0) return '';
+    const tatil = this.tatilSeti();
+    const sayim = {};
+    att.forEach(a => { const h = this.haftaAnahtari(a.date); sayim[h] = (sayim[h] || 0) + 1; });
+
+    const AY = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
+    const fmt = d => `${d.getDate()} ${AY[d.getMonth()]}`;
+    const ilk = att.reduce((m, a) => (!m || a.date < m) ? a.date : m, '');
+    const bugun = new Date(); const buHafta = this.haftaAnahtari(`${bugun.getFullYear()}-${String(bugun.getMonth() + 1).padStart(2, '0')}-${String(bugun.getDate()).padStart(2, '0')}`);
+    const satirlar = [];
+    const cursor = new Date(this.haftaAnahtari(ilk) + 'T00:00:00');
+    for (let no = 1; no <= 60; no++) {
+      const h = this.haftaAnahtari(`${cursor.getFullYear()}-${String(cursor.getMonth() + 1).padStart(2, '0')}-${String(cursor.getDate()).padStart(2, '0')}`);
+      if (h > buHafta) break;
+      const bitis = new Date(cursor); bitis.setDate(cursor.getDate() + 6);
+      const n = sayim[h] || 0;
+      const isaretli = tatil.has(h);
+      satirlar.push(`
+        <label style="display:flex;align-items:center;gap:0.6rem;padding:0.35rem 0.7rem;border-bottom:1px solid rgba(255,255,255,0.04);cursor:pointer;${isaretli ? 'background:rgba(251,191,36,0.07);' : ''}">
+          <input type="checkbox" class="bv-tatil-cb" data-hafta="${h}" ${isaretli ? 'checked' : ''} style="width:16px;height:16px;">
+          <span style="color:#e2e8f0;min-width:70px;font-weight:600;">${no}. hafta</span>
+          <span style="color:#94a3b8;flex:1;">${fmt(cursor)} – ${fmt(bitis)}</span>
+          <span style="color:${n === 0 ? '#64748b' : '#94a3b8'};font-size:0.8rem;">${n} yoklama kaydı</span>
+          ${isaretli ? '<span style="color:#fbbf24;font-size:0.78rem;font-weight:700;">TATİL</span>' : ''}
+        </label>`);
+      cursor.setDate(cursor.getDate() + 7);
+    }
+
+    return `
+        <h3 style="color:#fff;font-size:1rem;margin:1.5rem 0 0.4rem;">Tatil Haftaları</h3>
+        <p style="color:#94a3b8;font-size:0.82rem;margin-bottom:0.6rem;">
+          Ders yapılmayan haftaları işaretleyin. İşaretli haftalar <b>içinde yoklama kaydı olsa bile</b> devamsızlık analizinde
+          ve Excel Sporcu Devam Raporu'nda sayılmaz. Hafta numaraları takvim haftasıdır (ilk yoklama haftası = 1. hafta).
+        </p>
+        <div style="max-height:300px;overflow-y:auto;border:1px solid var(--border-color);border-radius:var(--radius-md);">
+          ${satirlar.join('')}
+        </div>
+        <button class="btn btn-secondary" style="margin-top:0.6rem;" onclick="BasvuruAdmin.tatilKaydet()">💾 Tatil Haftalarını Kaydet</button>`;
+  },
+
+  tatilKaydet() {
+    const secili = [...document.querySelectorAll('.bv-tatil-cb:checked')].map(cb => cb.dataset.hafta).sort();
+    const settings = { ...Storage.getSettings(), tatilHaftalari: secili };
+    Storage.saveSettings(settings); // buluta da senkronlanır (club_settings)
+    this.render();
+    alert(secili.length ? `${secili.length} hafta tatil olarak kaydedildi. Analiz ve Excel raporu bu haftaları saymayacak.` : 'Tatil haftası işareti kaldırıldı.');
+  },
+
   async ayarKaydet() {
     const kontenjan = {};
     document.querySelectorAll('.bv-kontenjan-input').forEach(inp => {
