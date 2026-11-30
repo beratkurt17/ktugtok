@@ -1590,6 +1590,47 @@ async function initSupabaseWebsiteSync() {
 /* ==========================================================================
    6. SPORCU QR KİMLİK KARTI & KOD SORGULAMA MOTORU (ATHLETE QR PORTAL)
    ========================================================================== */
+/* ---------- QR KART EKRANI: GÜNCEL SPORCU LİSTESİ ----------
+ * Liste Supabase'deki güncel sporculardan gelir (qr_sporcular fonksiyonu: sadece GTOK no, ad, seans).
+ * Böylece onaylanan yeni sporcular görünür, silinenler görünmez.
+ * Fonksiyona ulaşılamazsa eski sabit listeye (students-data.js) düşülür.
+ */
+let qrSporcuListesi = null;
+
+function qrEsc(str) {
+  return String(str == null ? '' : str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+function qrSeansBilgisi(seansMetni) {
+  // "SALI 1 (17:15 - 18:15)" ya da eski biçim "SALI 1 Grubu Sporcusu" → { group, time, session, location }
+  const metin = String(seansMetni || '').trim();
+  const oturumlar = (typeof OFFICIAL_SESSIONS !== 'undefined' && Array.isArray(OFFICIAL_SESSIONS)) ? OFFICIAL_SESSIONS : [];
+  const ses = oturumlar.find(o => metin === o.name || metin.toUpperCase().startsWith(String(o.code || '').toUpperCase() + ' ') || metin.toUpperCase() === String(o.code || '').toUpperCase());
+  if (ses) return { group: ses.code, time: ses.time || `${ses.startTime} - ${ses.endTime}`, session: ses.name, location: ses.location || 'Hasan Polat Spor Salonu' };
+  const m = metin.match(/^(.*?)\s*\((\d{2}:\d{2}\s*-\s*\d{2}:\d{2})\)/);
+  return { group: m ? m[1] : metin, time: m ? m[2] : '', session: metin, location: 'Hasan Polat Spor Salonu' };
+}
+
+async function qrSporculariYukle() {
+  if (qrSporcuListesi) return qrSporcuListesi;
+  try {
+    const client = (window.SupabaseDB && typeof SupabaseDB.getClient === 'function') ? SupabaseDB.getClient() : null;
+    if (client) {
+      const { data, error } = await client.rpc('qr_sporcular');
+      if (!error && Array.isArray(data) && data.length > 0) {
+        qrSporcuListesi = data.map(r => ({ id: r.id, name: r.name, ...qrSeansBilgisi(r.seans) }))
+          .sort((a, b) => a.name.localeCompare(b.name, 'tr'));
+        return qrSporcuListesi;
+      }
+    }
+  } catch (_) {}
+  return (typeof OFFICIAL_137_STUDENTS !== 'undefined' && Array.isArray(OFFICIAL_137_STUDENTS)) ? OFFICIAL_137_STUDENTS : [];
+}
+
+function qrSporcular() {
+  return qrSporcuListesi || ((typeof OFFICIAL_137_STUDENTS !== 'undefined' && Array.isArray(OFFICIAL_137_STUDENTS)) ? OFFICIAL_137_STUDENTS : []);
+}
+
 window.openAthleteQrModal = function() {
   const modal = document.getElementById('gtok-modal');
   const modalContent = document.getElementById('gtok-modal-content');
@@ -1613,7 +1654,7 @@ window.openAthleteQrModal = function() {
       <div>
         <label style="display:block; font-size:0.75rem; color:var(--gtok-cream); font-weight:600; margin-bottom:0.3rem;">Antrenman Seansı</label>
         <select id="qr-filter-group" class="modal-form-select" onchange="filterAthleteQrList()" style="font-size:0.85rem; padding:0.55rem 0.75rem;">
-          <option value="ALL">Tüm Seanslar (137 Sporcu)</option>
+          <option value="ALL" id="qr-filter-all">Tüm Seanslar</option>
           <option value="SALI 1">SALI 1 (17:15 - 18:15)</option>
           <option value="SALI 2">SALI 2 (18:25 - 19:25)</option>
           <option value="ÇARŞAMBA 1">ÇARŞAMBA 1 (17:15 - 18:15)</option>
@@ -1670,7 +1711,13 @@ window.openAthleteQrModal = function() {
   `;
 
   modal.classList.add('open');
-  filterAthleteQrList();
+  const sonuc = document.getElementById('athlete-qr-results');
+  if (sonuc) sonuc.innerHTML = '<div style="text-align:center; padding:1.5rem; color:var(--gtok-text-dim); font-size:0.85rem;">Sporcu listesi yükleniyor...</div>';
+  qrSporculariYukle().then(liste => {
+    const tum = document.getElementById('qr-filter-all');
+    if (tum) tum.textContent = `Tüm Seanslar (${liste.length} Sporcu)`;
+    filterAthleteQrList();
+  });
 };
 
 window.filterAthleteQrList = function() {
@@ -1679,16 +1726,15 @@ window.filterAthleteQrList = function() {
   const container = document.getElementById('athlete-qr-results');
   if (!container) return;
 
-  const students = (typeof OFFICIAL_137_STUDENTS !== 'undefined' && Array.isArray(OFFICIAL_137_STUDENTS))
-    ? OFFICIAL_137_STUDENTS
-    : [];
+  const students = qrSporcular();
 
   let filtered = students;
   if (groupFilter !== 'ALL') {
     filtered = filtered.filter(s => s.group === groupFilter);
   }
   if (nameQuery) {
-    filtered = filtered.filter(s => s.name.toLowerCase().includes(nameQuery) || (s.id && s.id.toLowerCase().includes(nameQuery)));
+    const q = nameQuery.toLocaleLowerCase('tr');
+    filtered = filtered.filter(s => String(s.name || '').toLocaleLowerCase('tr').includes(q) || (s.id && String(s.id).toLowerCase().includes(nameQuery)));
   }
 
   if (filtered.length === 0) {
@@ -1703,10 +1749,10 @@ window.filterAthleteQrList = function() {
   container.innerHTML = filtered.map(s => `
     <div style="display:flex; align-items:center; justify-content:space-between; padding:0.55rem 0.75rem; border-bottom:1px solid rgba(255,255,255,0.05); transition:background 0.15s;" onmouseover="this.style.background='rgba(255,255,255,0.04)'" onmouseout="this.style.background='transparent'">
       <div>
-        <div style="color:#fff; font-weight:700; font-size:0.9rem;">${s.name}</div>
-        <div style="font-size:0.75rem; color:var(--gtok-cream);">${s.group} • ${s.time}</div>
+        <div style="color:#fff; font-weight:700; font-size:0.9rem;">${qrEsc(s.name)}</div>
+        <div style="font-size:0.75rem; color:var(--gtok-cream);">${qrEsc(s.group)}${s.time ? ' • ' + qrEsc(s.time) : ''}</div>
       </div>
-      <button onclick="showAthleteCard('${s.id}')" class="btn-primary" style="padding:0.35rem 0.75rem; font-size:0.75rem; border:none; cursor:pointer;">
+      <button onclick="showAthleteCard('${qrEsc(s.id)}')" class="btn-primary" style="padding:0.35rem 0.75rem; font-size:0.75rem; border:none; cursor:pointer;">
         QR Kartı Aç ↗
       </button>
     </div>
@@ -1716,9 +1762,7 @@ window.filterAthleteQrList = function() {
 let currentCardStudent = null;
 
 window.showAthleteCard = function(studentId) {
-  const students = (typeof OFFICIAL_137_STUDENTS !== 'undefined' && Array.isArray(OFFICIAL_137_STUDENTS))
-    ? OFFICIAL_137_STUDENTS
-    : [];
+  const students = qrSporcular();
   const student = students.find(s => s.id === studentId);
   if (!student) return;
 
