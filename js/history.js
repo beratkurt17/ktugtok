@@ -21,7 +21,8 @@ const HistoryManager = {
     const selectedDate = dateInput.value;
     if (!selectedDate) return;
 
-    const allStudents  = Storage.getStudents();
+    // O tarihte henüz kulübe katılmamış sporcular (ör. kontenjanla sonradan gelenler) listelenmez
+    const allStudents  = Storage.getStudents().filter(s => Storage.kayitliMiydi(s, selectedDate));
     const allAttendance = Storage.getAttendance();
     const dateRecords  = allAttendance.filter(a => a.date === selectedDate);
 

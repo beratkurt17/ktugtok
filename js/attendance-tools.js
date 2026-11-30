@@ -130,6 +130,7 @@ const AttendanceTools = {
 
     const students = Storage.getStudents()
       .filter(s => (s.session || '').trim().toLowerCase() === (session.name || '').trim().toLowerCase())
+      .filter(s => Storage.kayitliMiydi(s, dateVal)) // o tarihte henüz katılmamış olanlar listelenmez
       .sort((a, b) => a.name.localeCompare(b.name, 'tr'));
 
     if (students.length === 0) {

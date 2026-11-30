@@ -317,6 +317,23 @@ const Storage = {
   },
 
   // --- SPORCULAR ---
+  // Sporcunun kulübe katılım tarihi (YYYY-MM-DD) — notlardan okunur:
+  //   "Kontenjan başvurusu (29.11.2026)"  (onaylanan başvurular otomatik yazar)
+  //   "Katılım: 15.10.2026"               (elle eklenebilir)
+  // Bulunamazsa '' döner = dönem başından beri üye sayılır.
+  getKatilimTarihi(student) {
+    if (!student) return '';
+    if (student.katilimTarihi) return student.katilimTarihi;
+    const m = /(?:Kontenjan başvurusu\s*\(|Katılım:?\s*)(\d{1,2})\.(\d{1,2})\.(\d{4})/i.exec(String(student.notes || ''));
+    return m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : '';
+  },
+
+  // Bu tarihte sporcu kulübe kayıtlı mıydı? (Kayıttan önceki günler "gelmedi" sayılmaz)
+  kayitliMiydi(student, dateStr) {
+    const k = this.getKatilimTarihi(student);
+    return !k || !dateStr || dateStr >= k;
+  },
+
   getStudents() {
     try {
       const data = localStorage.getItem(STORAGE_KEYS.STUDENTS);

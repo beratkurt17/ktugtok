@@ -92,6 +92,7 @@ const BasvuruAdmin = {
     students.forEach(s => { byId[key(s.id)] = s; });
 
     const grupHaftalari = {};
+    const grupHaftaSon = {};
     const sporcuHaftalari = {};
     Storage.getAttendance().forEach(a => {
       if (!a.date || (baslangic && a.date < baslangic)) return;
@@ -101,12 +102,16 @@ const BasvuruAdmin = {
       const h = this.haftaAnahtari(a.date);
       if (tatil.has(h)) return; // işaretli tatil haftası: içinde kayıt olsa bile sayılmaz
       (grupHaftalari[g] = grupHaftalari[g] || new Set()).add(h);
+      // haftanın grup içindeki son ders tarihi (katılım tarihiyle karşılaştırmak için)
+      grupHaftaSon[g + '|' + h] = (grupHaftaSon[g + '|' + h] || '') > a.date ? grupHaftaSon[g + '|' + h] : a.date;
       (sporcuHaftalari[key(st.id)] = sporcuHaftalari[key(st.id)] || new Set()).add(h);
     });
 
     return students.map(st => {
       const g = (st.session || '').trim();
-      const haftalar = grupHaftalari[g] || new Set();
+      const katilim = Storage.getKatilimTarihi(st);
+      // Sporcu kulübe katılmadan önce biten haftalar sayılmaz
+      const haftalar = new Set([...(grupHaftalari[g] || new Set())].filter(h => !katilim || grupHaftaSon[g + '|' + h] >= katilim));
       const katildigi = sporcuHaftalari[key(st.id)] || new Set();
       let gelen = 0;
       katildigi.forEach(h => { if (haftalar.has(h)) gelen++; });

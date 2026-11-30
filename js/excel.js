@@ -217,8 +217,12 @@ const ExcelExporter = {
 
       const weeklyCount = new Array(weekCount).fill(0);
       const studentRows = sesStudents.map((st, idx) => {
+        const katilim = Storage.getKatilimTarihi(st);
+        let uyeHafta = 0; // sporcunun üye olduğu antrenman haftası sayısı (oran paydası)
         const marks = weeks.map((w, wi) => {
           if (w.holiday) return '—';
+          if (katilim && w.date < katilim) return '—'; // henüz kulübe katılmamıştı
+          uyeHafta++;
           const rec = recMap[st.id + '|' + w.date];
           if (!rec) return '';
           if (rec.status === 'İzinli') return 'İ';
@@ -226,7 +230,8 @@ const ExcelExporter = {
           return 'G';
         });
         const totalDays = marks.filter(m => m === 'G').length;
-        const rate = trainingWeekCount > 0 ? `${totalDays} %${Math.round(totalDays / trainingWeekCount * 100)}` : '0 %0';
+        const payda = katilim ? uyeHafta : trainingWeekCount;
+        const rate = payda > 0 ? `${totalDays} %${Math.round(totalDays / payda * 100)}` : '0 %0';
         return [idx + 1, st.name, sesTime || session.name, ...marks, totalDays, rate];
       });
 
@@ -315,6 +320,7 @@ const ExcelExporter = {
         const dayFormatted = String(day).padStart(2, '0');
         const dateStr = `${year}-${String(month).padStart(2, '0')}-${dayFormatted}`;
 
+        if (!Storage.kayitliMiydi(student, dateStr)) { row.push(''); continue; } // henüz katılmamıştı
         const attended = attendance.some(a => a.studentId === student.id && a.date === dateStr);
         if (attended) {
           row.push('G'); // Geldi

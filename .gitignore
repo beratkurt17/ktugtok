@@ -36,3 +36,6 @@ scratch/
 
 # Kişisel veri içeren elenenler listesi (sadece Supabase'e yüklenir)
 supabase_elenenler.sql
+
+# Kişisel veri içeren ders listeleri
+GTOK_Ders_Listeleri_*.xlsx
